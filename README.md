@@ -8,7 +8,7 @@ A phone-based party photo booth for "Merry Christmas from the EI team". It print
 ## What's new compared with the Halloween booth
 
 - **Virtual backdrops.** People are cut out of the live camera picture and placed in front of a Christmas scene that the code draws. There are seven styles: Snowy night, Fairy lights, Cosy lounge, Candy cane, Northern lights, Kiwi summer (pōhutukawa beach) and Baubles. Each one is drawn from a random seed, so every strip can get a fresh version.
-  - Setup screen → **3 · Backdrop**: pick **Random** (a new scene for each strip or each photo), a fixed style, or **Real background**.
+  - Setup screen → **3 · Backdrop**: pick **Random** (a different scene for each photo by default, or one per strip), a fixed style, or **Real background**.
   - The **Backdrop** button on the booth screen lets guests choose a scene for their own strip. It goes back to the standing choice afterwards.
   - **Fade the backdrop on the print** (default 40%) keeps faces readable on thermal paper. The saved colour photos keep the full backdrop.
   - The person cut-out is MediaPipe Selfie Segmentation (Apache-2.0). It's served from `vendor/selfie_segmentation/`, so it doesn't rely on another website. If it fails to load, the booth falls back to the real background.

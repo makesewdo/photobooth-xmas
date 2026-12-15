@@ -158,7 +158,7 @@ details summary{cursor:pointer;color:var(--muted)}
     </div>
     <div class="row">
       <label>Random gives a new backdrop for
-        <select id="bdEvery"><option value="strip">Each strip</option><option value="photo">Each photo</option></select>
+        <select id="bdEvery"><option value="photo">Each photo (both photos on a strip differ)</option><option value="strip">Each strip</option></select>
       </label>
       <label>Guests can pick on the booth screen
         <select id="bdGuest"><option value="1">Yes: show a Backdrop button</option><option value="0">No</option></select>
@@ -298,9 +298,12 @@ function mkCanvas(w,h){ const c=document.createElement("canvas"); c.width=Math.m
 /* ---------- saved settings ---------- */
 const SAVE_IDS=["proto","dark","bright","flip","delay","facing","shots","cd","t1","t2","t3","saveColour","beep","printOn","wave","waveSens","autoSave","zoom","bdMode","bdSeed","bdEvery","bdGuest","bdFade"];
 try{ const s=JSON.parse(localStorage.getItem(K.settings)||"{}"); for(const k of SAVE_IDS) if(s[k]!=null) $(k).value=s[k]; }catch(e){}
-for(const k of SAVE_IDS){ const el=$(k); if(el.tagName==="SELECT" && el.selectedIndex<0) el.selectedIndex=0; } // old saved values that no longer exist
+for(const k of SAVE_IDS){ const el=$(k); if(el.tagName==="SELECT" && el.selectedIndex<0) el.selectedIndex=0; }
+// v2: random backdrops now change for every photo by default (earlier saves stored "each strip")
+try{ if(localStorage.getItem(K.settings+"V")!=="2"){ $("bdEvery").value="photo"; localStorage.setItem(K.settings+"V","2"); } }catch(e){} // old saved values that no longer exist
 function saveSettings(){ try{ const s={}; for(const k of SAVE_IDS) s[k]=$(k).value; localStorage.setItem(K.settings,JSON.stringify(s)); }catch(e){} }
 for(const k of SAVE_IDS) $(k).addEventListener("change", saveSettings);
+saveSettings();
 const showVals=()=>{ $("darkVal").textContent=$("dark").value; $("brightVal").textContent=$("bright").value; $("fadeVal").textContent=$("bdFade").value+"%"; };
 for(const k of ["dark","bright","bdFade"]) $(k).addEventListener("input",showVals);
 showVals();
@@ -1087,6 +1090,8 @@ function pickNext(){
   } else { current={id:mode, seed:+$("bdSeed").value||1}; }
   showBdChip();
 }
+// "Surprise me" on the booth screen: random scenes for this strip only, changing per photo like Random does
+function guestSurprise(){ const pool=BACKDROPS.filter(b=>!guestPick||b.id!==guestPick.id), b=pool[Math.floor(Math.random()*pool.length)]; guestPick={id:b.id, seed:newSeed(), surprise:true}; showBdChip(); }
 function activeBd(){ if(guestPick) return guestPick.off ? null : guestPick; return current; }
 function showBdChip(){
   const bd=activeBd(), chip=$("bdChip");
@@ -1129,7 +1134,7 @@ function openSheet(){
   if(busy) return;
   const box=$("sheetTiles"); box.textContent="";
   const close=()=>{ $("sheet").hidden=true; showBdChip(); };
-  box.appendChild(tileEl("Surprise me", wordArt("?"), false, ()=>{ guestPick=null; if($("bdMode").value==="random") pickNext(); else { const b=BACKDROPS[Math.floor(Math.random()*BACKDROPS.length)]; guestPick={id:b.id, seed:newSeed()}; } close(); }));
+  box.appendChild(tileEl("Surprise me", wordArt("?"), false, ()=>{ guestPick=null; if($("bdMode").value==="random") pickNext(); else guestSurprise(); close(); }));
   for(const b of BACKDROPS){
     const seed=newSeed(), cv=renderBackdrop({id:b.id, seed}, THUMB_W, THUMB_H);
     box.appendChild(tileEl(b.name, cv, false, ()=>{ guestPick={id:b.id, seed}; close(); }));
@@ -1367,10 +1372,12 @@ async function runSession(){
   if(busy || $("booth").hidden) return;
   busy=true; $("sheet").hidden=true;
   const n=+$("shots").value, cd=+$("cd").value, prints=[];
-  const perPhoto = $("bdMode").value==="random" && $("bdEvery").value==="photo" && !guestPick;
+  const everyPhoto = $("bdEvery").value==="photo";
+  const perPhoto = everyPhoto && $("bdMode").value==="random" && !guestPick, guestPerPhoto = everyPhoto && !!(guestPick && guestPick.surprise);
   try{
     for(let s=1;s<=n;s++){
       if(s>1 && perPhoto) pickNext();
+      if(s>1 && guestPerPhoto) guestSurprise();
       $("prompt").textContent = s===1 ? "Get ready!" : "Next pose!";
       $("shotInfo").textContent = "Photo "+s+" of "+n;
       if(s===1){ for(let c=cd;c>0;c--){ $("count").textContent=c; beep(c===1?880:660, 160); await sleep(1000); } }
