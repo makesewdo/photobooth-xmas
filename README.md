@@ -1,0 +1,18 @@
+# Christmas photo booth
+
+A phone-based party photo booth for "Merry Christmas from the EI team". It prints strips on Bluetooth thermal printers (C9 / MXW01 / C19, 384 dots wide). It's a separate copy of the Halloween booth (`makesewdo/photobooth`), which is unchanged.
+
+- Booth: https://makesewdo.github.io/photobooth-xmas/ (Chrome on the OnePlus 8T)
+- Phone remote: https://makesewdo.github.io/photobooth-xmas/remote.html (Safari on the iPhone SE)
+
+## What's new compared with the Halloween booth
+
+- **Virtual backdrops.** People are cut out of the live camera picture and placed in front of a Christmas scene that the code draws. There are seven styles: Snowy night, Fairy lights, Cosy lounge, Candy cane, Northern lights, Kiwi summer (pōhutukawa beach) and Baubles. Each one is drawn from a random seed, so every strip can get a fresh version.
+  - Setup screen → **3 · Backdrop**: pick **Random** (a new scene for each strip or each photo), a fixed style, or **Real background**.
+  - The **Backdrop** button on the booth screen lets guests choose a scene for their own strip. It goes back to the standing choice afterwards.
+  - **Fade the backdrop on the print** (default 40%) keeps faces readable on thermal paper. The saved colour photos keep the full backdrop.
+  - The person cut-out is MediaPipe Selfie Segmentation (Apache-2.0). It's served from `vendor/selfie_segmentation/`, so it doesn't rely on another website. If it fails to load, the booth falls back to the real background.
+- **Strip:** two photos by default, "Merry Christmas" / "from the EI team" / "Christmas 2026", a tree, a gift, snowflakes and stars in the header, holly on the photo corners, and a candy-cane border.
+- **Separate from the Halloween booth:** the remote peer prefix is `eixmas-booth-`, and the settings, printer memory, remote code and photo store (`xmas-booth-photos`) use their own names. Both pages live on makesewdo.github.io, so they would otherwise share them. Photos save as `xmas-booth-<UTC time>-N.jpg`.
+
+Everything else (printer protocols, print queue with timeouts and resume, IndexedDB photo store and auto-save, wake lock, hold-to-exit, wave-to-start) is carried over from the Halloween booth.

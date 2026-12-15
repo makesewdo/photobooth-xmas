@@ -1,0 +1,1580 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Christmas Photo Booth</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@400;700&family=Rubik:wght@400;600;800&display=swap">
+<style>
+/* Layout: setup screen (stacked panels) → full-screen booth (live camera with a virtual backdrop + countdown overlay). Single dark look by choice. */
+:root{
+  --night:#0b1611; --panel:#13241b; --line:#29443a; --text:#f2fbf5; --muted:#a9c3b4;
+  --red:#e8414b; --gold:#f4c542; --green:#5cd08d;
+  --display:"Mountains of Christmas","Rubik",system-ui,sans-serif; --body:"Rubik",system-ui,-apple-system,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body.booth-on{overflow:hidden}
+html:has(body.booth-on){overscroll-behavior:none}
+body{background:var(--night);color:var(--text);font:16px/1.45 var(--body);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+[hidden]{display:none!important}
+h1{font-family:var(--display);font-weight:700;font-size:clamp(2.4rem,10vw,3.8rem);color:var(--gold);margin:.35em 0 .05em;line-height:1.05;text-wrap:balance}
+.sub{color:var(--muted);margin:0 0 1.2em}
+#setup{max-width:560px;margin:0 auto;padding-block:16px 48px;display:flex;flex-direction:column;gap:14px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.panel h2{margin:0;font-size:.8rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.panel p{margin:0}
+.hint{color:var(--muted);font-size:.9rem}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+button{font:600 1rem var(--body);border:0;border-radius:10px;padding:12px 16px;cursor:pointer;background:var(--line);color:var(--text)}
+button.primary{background:var(--red);color:#fff}
+button.go{background:var(--green);color:#06200f;font-size:1.2rem;padding:16px}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
+label{display:flex;flex-direction:column;gap:4px;font-size:.9rem;color:var(--muted);flex:1 1 140px;min-width:0}
+input,select{font:1rem var(--body);background:var(--night);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:10px}
+input[type=range]{padding:0}
+.status{font-size:.95rem}
+.ok{color:var(--green)} .bad{color:var(--red)} .warn{color:var(--gold)}
+#log{font:12px/1.4 ui-monospace,monospace;color:var(--muted);max-height:140px;overflow:auto;white-space:pre-wrap;margin:0}
+details summary{cursor:pointer;color:var(--muted)}
+#lastStrip{max-width:192px;image-rendering:pixelated;border:1px solid var(--line);background:#fff}
+
+/* Backdrop tiles (setup gallery and the guest picker on the booth screen) */
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.tile{display:flex;flex-direction:column;gap:4px;padding:4px;border-radius:12px;background:var(--night);border:2px solid transparent;color:var(--text);font:600 .8rem var(--body);text-align:center}
+.tile canvas,.tile .art{width:100%;aspect-ratio:3/4;border-radius:8px;display:block;background:#000}
+.tile .art{display:flex;align-items:center;justify-content:center;font:700 2.2rem/1 var(--display);color:var(--gold);background:linear-gradient(135deg,#1c3a2c,#4a1620)}
+.tile[aria-pressed=true]{border-color:var(--gold)}
+
+/* Booth */
+#booth{position:fixed;inset:0;background:#000;z-index:5;touch-action:none;user-select:none;-webkit-user-select:none}
+#vwrap{position:absolute;left:0;top:0;width:100%;height:100%;overflow:hidden} /* sized by JS to the picture area: exactly what gets printed */
+#view{position:absolute;inset:0;width:100%;height:100%}
+#video{position:absolute;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none}
+#overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:12px;
+  padding:env(safe-area-inset-top,0px) max(16px,env(safe-area-inset-right,0px)) env(safe-area-inset-bottom,0px) max(16px,env(safe-area-inset-left,0px));pointer-events:none}
+#count{font:700 min(45vw,45vh)/1 var(--display);color:var(--gold);text-shadow:0 0 30px #000,0 0 6px #000}
+#prompt{font:700 clamp(2.2rem,9vw,4.4rem)/1.05 var(--display);color:#fff;text-shadow:0 2px 12px #000;max-width:18ch}
+#shotInfo{font:800 1.2rem var(--body);color:#fff;text-shadow:0 1px 6px #000}
+#bdChip{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);font:600 .85rem var(--body);color:#fff;background:#0008;border-radius:999px;padding:6px 12px;white-space:nowrap;pointer-events:none}
+#waveZone{position:absolute;border:3px dashed var(--green);border-radius:12px;pointer-events:none;display:flex;align-items:flex-end;justify-content:center;
+  font:800 .8rem var(--body);color:var(--green);text-shadow:0 1px 4px #000;padding-bottom:4px;transition:background-color .15s}
+#waveZone.active{background:rgba(92,208,141,.35)}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .35s}
+#flash.on{opacity:1;transition:none}
+#boothBar{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;align-items:center;gap:8px;
+  padding:10px max(16px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));background:linear-gradient(transparent,#000c)}
+#boothBar button{padding:8px 12px;font-size:.85rem;background:#0008}
+#boothBar #btnPick{background:var(--red);color:#fff;font-size:1rem;padding:10px 16px}
+#pChip{font-size:.85rem;color:#fff;text-shadow:0 1px 4px #000}
+#sheet{position:absolute;inset:0;background:#000b;display:flex;align-items:flex-end;justify-content:center;z-index:3}
+#sheetBox{width:100%;max-width:640px;max-height:85%;overflow:auto;background:var(--panel);border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:12px}
+#sheetBox h2{margin:0;font:700 2rem/1.1 var(--display);color:var(--gold);text-align:center}
+#sheetBox .tiles{grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}
+#sheetBox .tile{font-size:.85rem}
+@media (prefers-reduced-motion:reduce){#flash{transition:none}}
+</style>
+</head>
+<body>
+
+<section id="setup">
+  <header>
+    <h1>Christmas Photo Booth</h1>
+    <p class="sub">Press the remote or tap the screen, strike a pose for each shot, and a strip prints on the printer.</p>
+  </header>
+
+  <div class="panel">
+    <h2>1 · Printer</h2>
+    <label><span>Print strips</span>
+      <select id="printOn"><option value="1">On: print every strip</option><option value="0">Off: just take and save photos</option></select>
+    </label>
+    <div class="row">
+      <button id="btnConnect" class="primary">Connect printer</button>
+      <button id="btnTest" disabled>Test print</button>
+    </div>
+    <div id="pStatus" class="status">Not connected. Turn the printer on, and close Fun Print so it isn't holding the connection.</div>
+    <details>
+      <summary>Printer settings</summary>
+      <div class="row" style="margin-top:10px">
+        <label>Protocol
+          <select id="proto">
+            <option value="auto">Auto-detect (recommended)</option>
+            <option value="classic">Cat printer, classic (GB01 / MX models)</option>
+            <option value="mxw">Cat printer, newer (MXW01)</option>
+            <option value="escpos">Receipt-style printer (ESC/POS)</option>
+          </select>
+        </label>
+        <label>Darkness <span id="darkVal"></span>
+          <input id="dark" type="range" min="1" max="10" value="6">
+        </label>
+      </div>
+      <div class="row">
+        <label>Brightness boost <span id="brightVal"></span>
+          <input id="bright" type="range" min="-30" max="60" value="20">
+        </label>
+        <label><span>Flip print 180°</span>
+          <select id="flip"><option value="0">No</option><option value="1">Yes</option></select>
+        </label>
+      </div>
+      <div class="row">
+        <label>Packet delay (ms)
+          <input id="delay" type="number" min="5" max="80" value="20">
+        </label>
+      </div>
+    </details>
+  </div>
+
+  <div class="panel">
+    <h2>2 · Camera</h2>
+    <div class="row">
+      <label>Camera
+        <select id="facing"><option value="environment">Rear (better quality)</option><option value="user">Front (selfie)</option></select>
+      </label>
+      <label>Zoom (screen and print)
+        <select id="zoom"><option value="1">None</option><option value="1.1">1.1×</option><option value="1.2">1.2×</option><option value="1.3">1.3×</option><option value="1.4">1.4×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option></select>
+      </label>
+      <label>Shots per strip
+        <select id="shots"><option selected>2</option><option>3</option><option>4</option></select>
+      </label>
+      <label>Countdown beeps
+        <select id="beep"><option value="1">On</option><option value="0">Off</option></select>
+      </label>
+      <label>Countdown (s)
+        <select id="cd"><option>2</option><option selected>3</option><option>5</option></select>
+      </label>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>3 · Backdrop</h2>
+    <p class="hint">People are cut out of the camera picture and placed in front of a Christmas scene, so no physical backdrop is needed. Tap one to use it all the time, or pick Random for a new scene each time.</p>
+    <div class="tiles" id="bdTiles"></div>
+    <div class="row">
+      <button id="btnReshuffle">New version of this backdrop</button>
+    </div>
+    <div class="row">
+      <label>Random gives a new backdrop for
+        <select id="bdEvery"><option value="strip">Each strip</option><option value="photo">Each photo</option></select>
+      </label>
+      <label>Guests can pick on the booth screen
+        <select id="bdGuest"><option value="1">Yes: show a Backdrop button</option><option value="0">No</option></select>
+      </label>
+    </div>
+    <label>Fade the backdrop on the print <span id="fadeVal"></span>
+      <input id="bdFade" type="range" min="0" max="80" value="40">
+    </label>
+    <p class="hint">Thermal paper turns busy scenes dark. Fading the backdrop keeps faces clear on the print; the saved colour photos keep the full backdrop.</p>
+    <div id="segStatus" class="status warn">Loading the cut-out…</div>
+    <input id="bdMode" type="hidden" value="random"><input id="bdSeed" type="hidden" value="1">
+  </div>
+
+  <div class="panel">
+    <h2>Wave to start (backup trigger)</h2>
+    <p class="hint">Waving a hand in the strip across the top of the picture starts the countdown. Frame the shot so heads sit below the dashed bar on the booth screen, so posing doesn't set it off. Leave it off if there's wind or movement behind the booth.</p>
+    <div class="row">
+      <label>Wave box
+        <select id="wave"><option value="off">Off</option><option value="top">On: bar across the top of the picture</option></select>
+      </label>
+      <label>Sensitivity
+        <select id="waveSens"><option value="24">Low (fewer false starts)</option><option value="16" selected>Medium</option><option value="10">High</option><option value="6">Very high</option></select>
+      </label>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>4 · Strip text</h2>
+    <div class="row">
+      <label>Top line <input id="t1" value="Merry Christmas"></label>
+      <label>Second line <input id="t2" value="from the EI team"></label>
+    </div>
+    <label>Bottom line <input id="t3" value="Christmas 2026"></label>
+    <label><span>Full-colour photos</span>
+      <select id="saveColour">
+        <option value="store">Keep them here, save to the phone later (no pop-ups)</option>
+        <option value="each">Download each photo straight away</option>
+        <option value="off">Don't keep colour photos</option>
+      </select>
+    </label>
+  </div>
+
+  <div class="panel">
+    <h2>Party photos</h2>
+    <div id="phCount" class="status">Checking…</div>
+    <p class="hint">Photos (with their backdrop) are kept inside this page in Chrome until you save them. They go to the phone's Download folder (back that folder up in Google Photos). Don't clear Chrome's site data or browsing history before saving them.</p>
+    <label><span>Auto-save new photos to the phone</span>
+      <select id="autoSave">
+        <option value="60">Every hour</option>
+        <option value="30">Every 30 minutes</option>
+        <option value="15">Every 15 minutes</option>
+        <option value="0">Off (save by hand)</option>
+      </select>
+    </label>
+    <div id="autoInfo" class="hint"></div>
+    <div class="row">
+      <button id="btnSaveNew" class="primary">Save new photos to phone</button>
+      <button id="btnSaveAll">Save all again</button>
+    </div>
+    <div class="row">
+      <button id="btnClear">Delete photos from this page…</button>
+      <span id="clearConfirm" hidden><button id="btnClearYes" style="background:var(--red);color:#fff">Yes, delete them all</button> <button id="btnClearNo">Cancel</button></span>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>5 · Remote</h2>
+    <p>The Bluetooth remote only works once the booth screen is open (full screen). Start the booth and press it to test; tapping the screen works too.</p>
+  </div>
+
+  <div class="panel">
+    <h2>6 · Phone remote</h2>
+    <p>Use a second phone as the button. On it, open <b>makesewdo.github.io/photobooth-xmas/remote.html</b> and type this code. Both phones need internet (wifi or mobile data).</p>
+    <div class="row" style="align-items:baseline">
+      <span style="font:800 2.4rem/1 var(--body);letter-spacing:.12em;color:var(--gold);font-variant-numeric:tabular-nums" id="rCode">····</span>
+      <span id="rStatus" class="status warn">Starting…</span>
+    </div>
+    <div class="row">
+      <button id="btnNewCode">New code</button>
+    </div>
+  </div>
+
+  <button id="btnStart" class="go">Start the booth</button>
+
+  <div class="panel" id="lastPanel" hidden>
+    <h2>Last strip sent to printer</h2>
+    <img id="lastStrip" alt="Dithered preview of the last printed strip">
+  </div>
+
+  <details class="panel">
+    <summary>Log</summary>
+    <pre id="log"></pre>
+  </details>
+</section>
+
+<section id="booth" hidden>
+  <div id="vwrap"><canvas id="view"></canvas></div>
+  <video id="video" playsinline muted autoplay></video>
+  <div id="waveZone" hidden>WAVE UP HERE</div>
+  <div id="flash"></div>
+  <div id="bdChip" hidden></div>
+  <div id="overlay">
+    <div id="shotInfo"></div>
+    <div id="count"></div>
+    <div id="prompt">Press the button!</div>
+  </div>
+  <div id="boothBar">
+    <span style="display:flex;flex-direction:column;gap:2px"><span id="pChip"></span><span id="rChip" style="font-size:.8rem;color:#fff;text-shadow:0 1px 4px #000"></span></span>
+    <button id="btnPick">Backdrop</button>
+    <button id="btnExit">Hold to exit</button>
+  </div>
+  <div id="sheet" hidden>
+    <div id="sheetBox">
+      <h2>Pick your backdrop</h2>
+      <p class="hint" style="text-align:center">Just for your photos. Then press the button!</p>
+      <div class="tiles" id="sheetTiles"></div>
+      <button id="btnSheetClose">Close</button>
+    </div>
+  </div>
+</section>
+
+<script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<script src="vendor/selfie_segmentation/selfie_segmentation.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const W = 384, BPR = 48; // print head: 384 dots, 48 bytes per row
+// Storage names differ from the Halloween booth: both pages share the makesewdo.github.io origin
+const K = { settings:"xmasBooth", printer:"xmasBoothPrinter", autoSave:"xmasBoothLastAutoSave", code:"xmasBoothRemoteCode", db:"xmas-booth-photos" };
+
+const SEG={ inst:null, ready:false, failed:false, why:"", resolve:null }; // person cut-out state (see below)
+function log(...a){ const s=a.join(" "); console.log(s); const el=$("log"); el.textContent += s+"\n"; el.scrollTop=el.scrollHeight; }
+function setStatus(msg, cls){ const el=$("pStatus"); el.textContent=msg; el.className="status "+(cls||""); $("pChip").textContent = msg; }
+function mkCanvas(w,h){ const c=document.createElement("canvas"); c.width=Math.max(1,Math.round(w)); c.height=Math.max(1,Math.round(h)); return c; }
+
+/* ---------- saved settings ---------- */
+const SAVE_IDS=["proto","dark","bright","flip","delay","facing","shots","cd","t1","t2","t3","saveColour","beep","printOn","wave","waveSens","autoSave","zoom","bdMode","bdSeed","bdEvery","bdGuest","bdFade"];
+try{ const s=JSON.parse(localStorage.getItem(K.settings)||"{}"); for(const k of SAVE_IDS) if(s[k]!=null) $(k).value=s[k]; }catch(e){}
+for(const k of SAVE_IDS){ const el=$(k); if(el.tagName==="SELECT" && el.selectedIndex<0) el.selectedIndex=0; } // old saved values that no longer exist
+function saveSettings(){ try{ const s={}; for(const k of SAVE_IDS) s[k]=$(k).value; localStorage.setItem(K.settings,JSON.stringify(s)); }catch(e){} }
+for(const k of SAVE_IDS) $(k).addEventListener("change", saveSettings);
+const showVals=()=>{ $("darkVal").textContent=$("dark").value; $("brightVal").textContent=$("bright").value; $("fadeVal").textContent=$("bdFade").value+"%"; };
+for(const k of ["dark","bright","bdFade"]) $(k).addEventListener("input",showVals);
+showVals();
+
+/* ---------- protocol helpers ---------- */
+const CRC = (()=>{ const t=new Uint8Array(256); for(let i=0;i<256;i++){ let c=i; for(let j=0;j<8;j++) c = (c&0x80) ? ((c<<1)^0x07)&0xff : (c<<1)&0xff; t[i]=c; } return t; })();
+function crc8(p){ let c=0; for(const b of p) c=CRC[(c^b)&0xff]; return c; }
+function frame(h1,h2,cmd,payload){
+  const p = payload instanceof Uint8Array ? payload : Uint8Array.from(payload);
+  const out=new Uint8Array(8+p.length);
+  out.set([h1,h2,cmd,0,p.length&0xff,(p.length>>8)&0xff]); out.set(p,6);
+  out[6+p.length]=crc8(p); out[7+p.length]=0xff; return out;
+}
+const cf = (cmd,p)=>frame(0x51,0x78,cmd,p);  // classic GB01/MX10 family
+const mf = (cmd,p)=>frame(0x22,0x21,cmd,p);  // MXW01 family
+function concat(arrs){ let n=0; for(const a of arrs) n+=a.length; const o=new Uint8Array(n); let i=0; for(const a of arrs){ o.set(a,i); i+=a.length; } return o; }
+const hex = a => Array.from(a.slice(0,24),b=>b.toString(16).padStart(2,"0")).join(" ");
+
+/* ---------- printer connection ---------- */
+const P = { device:null, ch1:null, ch2:null, ch3:null, kind:null, listeners:[], paused:false };
+
+function onNotify(e){
+  const v=new Uint8Array(e.target.value.buffer);
+  log("← "+hex(v));
+  if(v[0]===0x51 && v[1]===0x78 && v[2]===0xAE) P.paused = !!(v[6] & 0x10); // classic flow control
+  for(const l of P.listeners.slice()) l(v);
+}
+function waitFor(pred, ms){
+  return new Promise(res=>{
+    const l = v=>{ if(pred(v)){ done(v); } };
+    const t = setTimeout(()=>done(null), ms);
+    function done(v){ clearTimeout(t); P.listeners=P.listeners.filter(x=>x!==l); res(v); }
+    P.listeners.push(l);
+  });
+}
+async function write(ch, data){
+  if(ch.writeValueWithoutResponse) await ch.writeValueWithoutResponse(data); else await ch.writeValue(data);
+}
+async function writeChunked(ch, data, size, delay){
+  for(let i=0;i<data.length;i+=size){
+    let guard=0; while(P.paused && guard++<300) await sleep(20);
+    await write(ch, data.slice(i,i+size));
+    await sleep(delay);
+  }
+}
+
+// Services used by common mini thermal printers (cat printers, Phomemo/iPrint-style, generic BLE serial)
+const OPT_SERVICES=[0xae30,0xaf30,0xae3a,0xff00,0x18f0,0xffe0,0xfee7,0xff80,
+  "49535343-fe7d-4ae5-8fa9-9fafd205e455","e7810a71-73ae-499d-8c15-faa9aef0c3f2","0000ffe5-0000-1000-8000-00805f9b34fb"];
+async function dumpServices(server){
+  try{
+    for(const sv of await server.getPrimaryServices()){
+      const cs=await sv.getCharacteristics();
+      log("Service "+sv.uuid+": "+cs.map(c=>c.uuid.slice(4,8)+"["+(c.properties.write?"w":"")+(c.properties.writeWithoutResponse?"W":"")+(c.properties.notify?"n":"")+"]").join(" "));
+    }
+  }catch(e){ log("Service list failed: "+e.message); }
+}
+async function gattConnect(){
+  const server = await P.device.gatt.connect();
+  let svc=null;
+  try{ svc = await server.getPrimaryService(0xae30); }catch(e){ try{ svc = await server.getPrimaryService(0xaf30); }catch(_){} }
+  if(svc){
+    P.esc=false;
+    P.ch1 = await svc.getCharacteristic(0xae01);
+    P.ch2 = await svc.getCharacteristic(0xae02);
+    try{ P.ch3 = await svc.getCharacteristic(0xae03); }catch(e){ P.ch3=null; }
+  } else {
+    // Not a cat printer: find the first writable characteristic (and a notify one if there is one)
+    await dumpServices(server);
+    P.esc=true; P.ch1=null; P.ch2=null; P.ch3=null;
+    for(const sv of await server.getPrimaryServices()){
+      for(const c of await sv.getCharacteristics()){
+        if(!P.ch1 && (c.properties.writeWithoutResponse||c.properties.write)) P.ch1=c;
+        if(!P.ch2 && c.properties.notify) P.ch2=c;
+      }
+      if(P.ch1) break;
+    }
+    if(!P.ch1) throw new Error("No writable channel found on this printer");
+  }
+  if(P.ch2){
+    try{ await P.ch2.startNotifications(); }catch(e){}
+    P.ch2.removeEventListener("characteristicvaluechanged", onNotify);
+    P.ch2.addEventListener("characteristicvaluechanged", onNotify);
+  }
+}
+function withTimeout(promise, ms, msg){
+  let t; return Promise.race([promise, new Promise((_,rej)=>{ t=setTimeout(()=>rej(new Error(msg)), ms); })]).finally(()=>clearTimeout(t));
+}
+async function ensureConnected(){
+  if(!P.device) throw new Error("No printer chosen yet");
+  if(!P.device.gatt.connected){
+    log("Reconnecting…");
+    await withTimeout(gattConnect(), 12000, "Printer didn't answer. Is it switched on and charged?");
+    await sleep(300);
+  }
+}
+async function detectKind(){
+  const pref=$("proto").value;
+  if(pref!=="auto") return pref;
+  if(P.esc) return "escpos";
+  if(/^MXW/i.test(P.device.name||"")) return "mxw";
+  if(P.ch3){
+    // Ask for status the MXW01 way; only MXW01-family firmware answers with a 22 21 frame.
+    const wait = waitFor(v=>v[0]===0x22&&v[1]===0x21, 1500);
+    await write(P.ch1, mf(0xA1,[0x00]));
+    if(await wait) return "mxw";
+  }
+  return "classic";
+}
+
+$("btnConnect").onclick = async ()=>{
+  if(!navigator.bluetooth){ setStatus("This browser can't use Bluetooth. Open the page in Chrome on Android over https.","bad"); return; }
+  try{
+    setStatus("Choose your printer in the list…");
+    P.device = await navigator.bluetooth.requestDevice({ acceptAllDevices:true, optionalServices:OPT_SERVICES });
+    P.device.addEventListener("gattserverdisconnected", ()=>log("Printer disconnected (normal between prints)"));
+    await gattConnect();
+    P.kind = await detectKind();
+    try{ localStorage.setItem(K.printer, JSON.stringify({id:P.device.id, name:P.device.name, kind:P.kind})); }catch(e){}
+    log("Device: "+(P.device.name||"?")+" · protocol: "+P.kind);
+    setStatus("Connected to "+(P.device.name||"printer")+" ("+kindName(P.kind)+" protocol)","ok");
+    $("btnTest").disabled=false;
+    if(queue.length){ log("Resuming "+queue.length+" waiting strip(s)"); queueStalled=false; runQueue(); }
+  }catch(e){ log("Connect failed: "+e.message); setStatus("Couldn't connect: "+e.message+". Check the printer is on and Fun Print is closed, then try again.","bad"); }
+};
+
+/* ---------- print jobs ---------- */
+const kindName = k => k==="mxw" ? "MXW01" : k==="escpos" ? "receipt-style" : "classic";
+function blankRows(n){ return Array.from({length:n},()=>new Uint8Array(BPR)); }
+
+async function printClassic(rows){
+  const dark=+$("dark").value, delay=+$("delay").value;
+  const energy = Math.round(0x1800 + (dark-1)*(0xB000-0x1800)/9);
+  const lStart=[0xAA,0x55,0x17,0x38,0x44,0x5F,0x5F,0x5F,0x44,0x38,0x2C];
+  const lEnd  =[0xAA,0x55,0x17,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x17];
+  const all=[...blankRows(48), ...rows, ...blankRows(110)]; // pre-feed + image + feed-out (blank rows; 0xA1 feed is unreliable on many models)
+  const frames=[
+    cf(0xA3,[0x00]), cf(0xA4,[0x32]), cf(0xBD,[0x20]),
+    cf(0xAF,[energy&0xff, energy>>8]), cf(0xBE,[0x00]), cf(0xA6,lStart),
+    ...all.map(r=>cf(0xA2,r)),
+    cf(0xA6,lEnd)
+  ];
+  await writeChunked(P.ch1, concat(frames), 200, delay);
+  const drain = Math.max(3000, all.length*12);
+  log("Classic job sent ("+all.length+" rows), waiting "+drain+" ms for the printer to finish");
+  await sleep(drain);
+  try{ P.device.gatt.disconnect(); }catch(e){} // reconnect per job, like the vendor app
+}
+
+async function printMxw(rows){
+  if(!P.ch3) throw new Error("MXW01 data channel (AE03) not found. Try the Classic protocol in printer settings.");
+  const dark=+$("dark").value;
+  const all=[...rows, ...blankRows(100)];
+  await write(P.ch1, mf(0xA2,[Math.round(dark*10)])); await sleep(60);   // print intensity
+  const ack = waitFor(v=>v[0]===0x22&&v[1]===0x21&&v[2]===0xA9, 3000);
+  await write(P.ch1, mf(0xA9,[all.length&0xff, all.length>>8, 0x30, 0x00])); // print request: lines, 0x30, 1bpp
+  const a = await ack;
+  if(!a) log("No print-request reply; sending anyway");
+  else if(a[6]===0x01) throw new Error("Printer refused the job (out of paper, lid open or battery low?)");
+  await writeChunked(P.ch3, concat(all), 180, Math.max(8, +$("delay").value/2));
+  const done = waitFor(v=>v[0]===0x22&&v[1]===0x21&&v[2]===0xAA, 60000);
+  await write(P.ch1, mf(0xAD,[0x00])); // flush
+  if(!await done) log("No print-complete reply within 60 s");
+}
+
+async function printEscPos(rows){
+  const delay=+$("delay").value;
+  // ESC/POS raster: bit 7 is the leftmost dot, so mirror our LSB-first rows
+  const rev=b=>{ let r=0; for(let i=0;i<8;i++) if(b&(1<<i)) r|=1<<(7-i); return r; };
+  const parts=[Uint8Array.from([0x1b,0x40])]; // initialise
+  for(let y=0;y<rows.length;y+=200){
+    const band=rows.slice(y,y+200);
+    parts.push(Uint8Array.from([0x1d,0x76,0x30,0x00,BPR,0x00,band.length&0xff,band.length>>8]));
+    for(const r of band) parts.push(Uint8Array.from(r,rev));
+  }
+  parts.push(Uint8Array.from([0x1b,0x64,0x05])); // feed 5 lines
+  const data=concat(parts);
+  const size=P.ch1.properties.writeWithoutResponse?120:100;
+  for(let i=0;i<data.length;i+=size){
+    const chunk=data.slice(i,i+size);
+    if(P.ch1.properties.writeWithoutResponse) await P.ch1.writeValueWithoutResponse(chunk); else await P.ch1.writeValue(chunk);
+    await sleep(delay);
+  }
+  await sleep(Math.max(2000, rows.length*6));
+}
+
+let printing=false;
+const queue=[];
+// Strips wait here and print one after another, so the booth can keep taking photos meanwhile
+let queueRunning=false, queueStalled=false;
+function enqueuePrint(cv){ queue.push(cv); updateQueueInfo(); if(!queueRunning && !queueStalled) runQueue(); }
+async function runQueue(){
+  if(queueRunning) return; queueRunning=true; queueStalled=false;
+  try{
+    while(queue.length){
+      const cv=queue[0]; updateQueueInfo();
+      const ok=await printCanvas(cv);
+      if(ok) queue.shift();
+      else {
+        // keep the strip; wait for the printer to be reconnected
+        queueStalled=true;
+        setStatus("Printer not responding: "+queue.length+" strip"+(queue.length===1?"":"s")+" waiting. Check it's on, then tap Connect printer.","bad");
+        $("pChip").textContent="Printer problem: "+queue.length+" waiting";
+        break;
+      }
+    }
+  } finally { queueRunning=false; updateQueueInfo(); }
+}
+function updateQueueInfo(){
+  const waiting=queue.length+(printing?1:0);
+  if(queueStalled) return;
+  if(P.device && waiting) $("pChip").textContent = waiting===1 ? "Printing 1 strip" : "Printing… "+waiting+" strips in the queue";
+}
+async function printCanvas(cv){
+  const rows = toRows(cv);
+  $("lastStrip").src = cv.toDataURL(); $("lastPanel").hidden=false;
+  if(!P.device){ setStatus("Strip ready but no printer connected","warn"); return true; }
+  printing=true; updateQueueInfo();
+  try{
+    await ensureConnected();
+    if(!P.kind) P.kind = await detectKind();
+    setStatus("Printing…","warn");
+    let job;
+    if(P.kind==="mxw") job=printMxw(rows);
+    else if(P.kind==="escpos"){ if(!P.esc) throw new Error("This printer is a cat printer; set Protocol to Auto-detect"); job=printEscPos(rows); }
+    else { if(P.esc) throw new Error("This printer isn't a cat printer; set Protocol to Auto-detect or Receipt-style"); job=printClassic(rows); }
+    await withTimeout(job, 90000, "Printing took too long. The printer may have switched off");
+    setStatus("Printer ready ("+(P.device.name||"printer")+")","ok");
+    return true;
+  }catch(e){
+    log("Print failed: "+e.message); setStatus("Print failed: "+e.message,"bad");
+    try{ P.device.gatt.disconnect(); }catch(_){}
+    P.paused=false;
+    return false;
+  }
+  finally{ printing=false; }
+}
+
+/* ---------- image → 1-bit rows ---------- */
+function toRows(cv){
+  const h=cv.height, ctx=cv.getContext("2d"), d=ctx.getImageData(0,0,W,h).data;
+  const flip=$("flip").value==="1";
+  const rows=[];
+  for(let y=0;y<h;y++){
+    const sy = flip ? h-1-y : y, row=new Uint8Array(BPR);
+    for(let x=0;x<W;x++){
+      const sx = flip ? W-1-x : x;
+      if(d[(sy*W+sx)*4] < 128) row[x>>3] |= 1<<(x&7);   // LSB-first, 1 = black
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+function ditherCanvas(cv){
+  const ctx=cv.getContext("2d"), img=ctx.getImageData(0,0,cv.width,cv.height), d=img.data, w=cv.width, h=cv.height;
+  const boost=+$("bright").value, g=new Float32Array(w*h);
+  for(let i=0;i<w*h;i++){
+    let v = 0.299*d[i*4]+0.587*d[i*4+1]+0.114*d[i*4+2];
+    v = 255*Math.pow(v/255, 1/(1+boost/100));          // lift midtones; thermal paper prints dark
+    v = (v-128)*1.15+128;                               // a little contrast
+    g[i]=v;
+  }
+  // Atkinson dithering: crisp, light, suits thermal heads
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+    const i=y*w+x, o=g[i], n=o<128?0:255, e=(o-n)/8; g[i]=n;
+    if(x+1<w) g[i+1]+=e; if(x+2<w) g[i+2]+=e;
+    if(y+1<h){ if(x>0) g[i+w-1]+=e; g[i+w]+=e; if(x+1<w) g[i+w+1]+=e; }
+    if(y+2<h) g[i+2*w]+=e;
+  }
+  for(let i=0;i<w*h;i++){ const v=g[i]; d[i*4]=d[i*4+1]=d[i*4+2]=v; d[i*4+3]=255; }
+  ctx.putImageData(img,0,0);
+}
+
+/* ---------- Christmas icons for the strip (pure black, drawn after dithering) ---------- */
+function starPath(c,cx,cy,R,r,n){
+  c.beginPath();
+  for(let i=0;i<n*2;i++){ const a=-Math.PI/2+i*Math.PI/n, rr=i%2?r:R; c.lineTo(cx+rr*Math.cos(a), cy+rr*Math.sin(a)); }
+  c.closePath();
+}
+function iconStar(c,cx,cy,R){ starPath(c,cx,cy,R,R*.45,5); c.fill(); }
+function iconSnowflake(c,cx,cy,R,lw){
+  c.save(); c.translate(cx,cy); c.lineWidth=lw||Math.max(1.5,R/6); c.lineCap="round"; c.beginPath();
+  for(let i=0;i<6;i++){
+    c.moveTo(0,0); c.lineTo(0,-R);
+    c.moveTo(0,-R*.55); c.lineTo(R*.25,-R*.78); c.moveTo(0,-R*.55); c.lineTo(-R*.25,-R*.78);
+    c.rotate(Math.PI/3);
+  }
+  c.stroke(); c.restore();
+}
+function iconTree(c,cx,cy,s){
+  c.save(); c.translate(cx,cy); c.scale(s,s);
+  c.fillRect(-4,26,8,9);
+  c.beginPath(); c.moveTo(0,-30); c.lineTo(15,-8); c.lineTo(8,-8); c.lineTo(21,10); c.lineTo(12,10); c.lineTo(26,28); c.lineTo(-26,28); c.lineTo(-12,10); c.lineTo(-21,10); c.lineTo(-8,-8); c.lineTo(-15,-8); c.closePath(); c.fill();
+  c.fillStyle="#fff"; for(const [x,y] of [[-6,0],[7,8],[-10,19],[4,20],[14,21],[0,-14]]){ c.beginPath(); c.arc(x,y,2.6,0,7); c.fill(); }
+  c.fillStyle="#000"; starPath(c,0,-33,8,3.6,5); c.fill();
+  c.restore();
+}
+function iconGift(c,cx,cy,s){
+  c.save(); c.translate(cx,cy); c.scale(s,s);
+  c.fillRect(-22,-8,44,36); c.fillRect(-25,-16,50,10);
+  c.fillStyle="#fff"; c.fillRect(-3,-16,6,44); c.fillRect(-25,-8,50,3);
+  c.fillStyle="#000"; c.lineWidth=4;
+  c.beginPath(); c.ellipse(-9,-22,9,6,-.4,0,7); c.stroke(); c.beginPath(); c.ellipse(9,-22,9,6,.4,0,7); c.stroke();
+  c.restore();
+}
+function leafPath(c,len,wid){
+  // a holly leaf pointing along +x, with spiky edges
+  c.beginPath(); c.moveTo(0,0);
+  const n=4;
+  for(let i=1;i<=n;i++){ const x=len*i/n, bulge=wid*Math.sin(Math.PI*(i-.5)/n); c.quadraticCurveTo(x-len/n/2, -bulge*1.15, x, i===n?0:-bulge*.55); }
+  for(let i=n-1;i>=0;i--){ const x=len*i/n, bulge=wid*Math.sin(Math.PI*(i+.5)/n); c.quadraticCurveTo(x+len/n/2, bulge*1.15, x, i===0?0:bulge*.55); }
+  c.closePath();
+}
+function iconHolly(c,cx,cy,s,rot){
+  c.save(); c.translate(cx,cy); c.rotate(rot||0); c.scale(s,s);
+  const leaves=[[-2.5,18],[-0.6,18]];
+  // white halo so the sprig reads on top of a photo
+  c.strokeStyle="#fff"; c.lineWidth=7; c.lineJoin="round";
+  for(const [a] of leaves){ c.save(); c.rotate(a); leafPath(c,34,10); c.stroke(); c.restore(); }
+  for(const [x,y] of [[0,0],[7,4],[-1,8]]){ c.beginPath(); c.arc(x,y,5.5,0,7); c.stroke(); }
+  c.fillStyle="#000";
+  for(const [a] of leaves){ c.save(); c.rotate(a); leafPath(c,34,10); c.fill(); c.strokeStyle="#fff"; c.lineWidth=1.6; c.beginPath(); c.moveTo(3,0); c.lineTo(30,0); c.stroke(); c.restore(); }
+  for(const [x,y] of [[0,0],[7,4],[-1,8]]){ c.fillStyle="#000"; c.beginPath(); c.arc(x,y,5.5,0,7); c.fill(); c.fillStyle="#fff"; c.beginPath(); c.arc(x-1.8,y-1.8,1.5,0,7); c.fill(); }
+  c.restore();
+}
+// Candy-cane frame round the strip edge
+function candyBorder(c,w,h,b){
+  c.save();
+  c.beginPath(); c.rect(0,0,w,h); c.rect(b,b,w-2*b,h-2*b); c.clip("evenodd");
+  c.fillStyle="#fff"; c.fillRect(0,0,w,h); c.fillStyle="#000";
+  for(let k=-h;k<w+h;k+=14){ c.beginPath(); c.moveTo(k,0); c.lineTo(k+7,0); c.lineTo(k+7+h,h); c.lineTo(k+h,h); c.closePath(); c.fill(); }
+  c.restore();
+}
+function fitFont(c,text,maxW,weight,size,family){
+  let s=size; do{ c.font=weight+" "+s+"px "+family; s--; }while(c.measureText(text).width>maxW && s>12);
+}
+
+/* ---------- strip layout ---------- */
+const TITLE_FONT="'Mountains of Christmas', Rubik, sans-serif";
+async function fontsReady(){
+  try{ await Promise.all([document.fonts.load("700 44px 'Mountains of Christmas'"), document.fonts.load("600 20px Rubik")]); }catch(e){}
+}
+function cover(ctx,src,sw,sh,dx,dy,dw,dh){
+  const r=Math.max(dw/sw,dh/sh), w=dw/r, h=dh/r, sx=(sw-w)/2, sy=(sh-h)/2;
+  ctx.drawImage(src,sx,sy,w,h,dx,dy,dw,dh);
+}
+function buildStrip(photos){
+  const B=6, GAP=12, HEAD=122, FOOT=58, M=14, BW=W-2*M;
+  // each photo keeps its own shape: portrait shots print tall, landscape shots print wide
+  const hs = photos.map(p=>Math.round(BW*Math.min(1.5, Math.max(0.5, p.height/p.width))));
+  const tops=[]; let y=HEAD; for(const ph of hs){ tops.push(y); y+=ph+GAP; }
+  const h = y - GAP + FOOT;
+  const cv=mkCanvas(W,h);
+  const ctx=cv.getContext("2d");
+  ctx.fillStyle="#fff"; ctx.fillRect(0,0,W,h);
+  photos.forEach((p,i)=>cover(ctx,p,p.width,p.height,M,tops[i],BW,hs[i]));
+  ditherCanvas(cv);
+  // crisp text and art drawn after dithering
+  ctx.fillStyle="#000"; ctx.strokeStyle="#000"; ctx.textAlign="center";
+  fitFont(ctx,$("t1").value,W-2*74,"700",46,TITLE_FONT); ctx.fillText($("t1").value, W/2, 62);
+  fitFont(ctx,$("t2").value,W-2*60,"600",20,"Rubik, sans-serif"); ctx.fillText($("t2").value, W/2, 96);
+  iconTree(ctx,44,60,1.05); iconGift(ctx,W-44,66,1.0);
+  iconSnowflake(ctx,96,24,8); iconSnowflake(ctx,W-96,24,8); iconStar(ctx,W/2,20,7);
+  iconSnowflake(ctx,22,104,5,1.4); iconSnowflake(ctx,W-22,104,5,1.4);
+  photos.forEach((p,i)=>{
+    const t=tops[i], ph=hs[i];
+    iconHolly(ctx,M+6,t+6,.95,.15);
+    iconHolly(ctx,M+BW-6,t+ph-6,.95,Math.PI+.15);
+  });
+  const fy=h-FOOT+36, t3=$("t3").value;
+  fitFont(ctx,t3,W-2*70,"600",18,"Rubik, sans-serif"); ctx.fillText(t3, W/2, fy);
+  const tw=Math.min(W-2*70, ctx.measureText(t3).width);
+  iconStar(ctx,W/2-tw/2-18,fy-6,9); iconStar(ctx,W/2+tw/2+18,fy-6,9);
+  candyBorder(ctx,W,h,B);
+  return cv;
+}
+
+/* ---------- photo store (IndexedDB) ---------- */
+let saveCount=0, dbp=null;
+function db(){
+  if(dbp) return dbp;
+  dbp=new Promise((res,rej)=>{
+    const r=indexedDB.open(K.db,1);
+    r.onupgradeneeded=()=>r.result.createObjectStore("photos",{keyPath:"id",autoIncrement:true});
+    r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error);
+  });
+  return dbp;
+}
+async function tx(mode, fn){
+  const d=await db();
+  return new Promise((res,rej)=>{ const t=d.transaction("photos",mode), st=t.objectStore("photos"); const out=fn(st); t.oncomplete=()=>res(out&&out.result!==undefined?out.result:out); t.onerror=()=>rej(t.error); });
+}
+async function allPhotos(){ const d=await db(); return new Promise((res,rej)=>{ const r=d.transaction("photos").objectStore("photos").getAll(); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }); }
+async function refreshCount(){
+  try{
+    const ph=await allPhotos(), unsaved=ph.filter(p=>!p.saved).length;
+    $("phCount").textContent = ph.length ? ph.length+" photo"+(ph.length===1?"":"s")+" kept here, "+unsaved+" not yet saved to the phone" : "No photos kept yet";
+    $("phCount").className = "status "+(unsaved?"warn":"ok");
+    $("btnSaveNew").textContent = unsaved ? "Save "+unsaved+" new photo"+(unsaved===1?"":"s")+" to phone" : "Save new photos to phone";
+  }catch(e){ $("phCount").textContent="Photo storage unavailable: "+e.message; $("phCount").className="status bad"; }
+}
+function downloadBlob(b, name){
+  const a=document.createElement("a"); a.href=URL.createObjectURL(b); a.download=name; document.body.appendChild(a); a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 10000);
+}
+let exporting=false;
+async function exportPhotos(onlyNew){
+  if(exporting) return; exporting=true;
+  try{
+    const ph=(await allPhotos()).filter(p=>!onlyNew || !p.saved);
+    if(!ph.length){ $("phCount").textContent="Nothing new to save"; return; }
+    for(let i=0;i<ph.length;i++){
+      $("phCount").textContent="Saving "+(i+1)+" of "+ph.length+"… keep this screen open"; $("phCount").className="status warn";
+      downloadBlob(ph[i].blob, ph[i].name);
+      ph[i].saved=true; await tx("readwrite", st=>st.put(ph[i]));
+      await sleep(450);
+    }
+    log("Saved "+ph.length+" photos to the phone");
+  }catch(e){ log("Save failed: "+e.message); }
+  finally{ exporting=false; refreshCount(); }
+}
+$("btnSaveNew").onclick=()=>exportPhotos(true);
+$("btnSaveAll").onclick=()=>exportPhotos(false);
+$("btnClear").onclick=()=>{ $("clearConfirm").hidden=false; };
+$("btnClearNo").onclick=()=>{ $("clearConfirm").hidden=true; };
+$("btnClearYes").onclick=async()=>{ $("clearConfirm").hidden=true; try{ await tx("readwrite", st=>st.clear()); log("Deleted kept photos"); }catch(e){} refreshCount(); };
+try{ navigator.storage && navigator.storage.persist && navigator.storage.persist().then(ok=>log("Persistent photo storage: "+(ok?"granted":"not granted"))); }catch(e){}
+refreshCount();
+
+// Auto-save: every N minutes, save any unsaved photos, waiting until nobody is mid-photo
+let lastAuto=Date.now();
+try{ const v=+localStorage.getItem(K.autoSave); if(v) lastAuto=v; }catch(e){}
+function autoInfo(){
+  const mins=+$("autoSave").value;
+  if(!mins){ $("autoInfo").textContent="Auto-save is off."; return; }
+  const left=Math.max(0, Math.round((lastAuto+mins*60000-Date.now())/60000));
+  $("autoInfo").textContent="Next auto-save in about "+left+" min. Chrome shows its download pop-ups while it runs (roughly half a second per photo).";
+}
+async function autoTick(){
+  autoInfo();
+  const mins=+$("autoSave").value;
+  if(!mins || exporting || busy) return;
+  if(Date.now() < lastAuto+mins*60000) return;
+  let unsaved=0; try{ unsaved=(await allPhotos()).filter(p=>!p.saved).length; }catch(e){ return; }
+  lastAuto=Date.now(); try{ localStorage.setItem(K.autoSave, String(lastAuto)); }catch(e){}
+  if(unsaved){ log("Auto-saving "+unsaved+" photos"); await exportPhotos(true); }
+}
+setInterval(autoTick, 20000);
+$("autoSave").addEventListener("change", ()=>{ lastAuto=Date.now(); try{ localStorage.setItem(K.autoSave, String(lastAuto)); }catch(e){} autoInfo(); });
+autoInfo();
+
+function savePhoto(c){
+  const mode=$("saveColour").value;
+  if(mode==="off") return;
+  c.toBlob(async b=>{
+    if(!b) return;
+    const stamp=new Date().toISOString().replace(/[:.]/g,"-").slice(0,19), name="xmas-booth-"+stamp+"-"+(++saveCount)+".jpg";
+    if(mode==="each"){ downloadBlob(b,name); return; }
+    try{ await tx("readwrite", st=>st.add({name, blob:b, saved:false, t:Date.now()})); }
+    catch(e){ log("Couldn't keep photo ("+e.message+"), downloading instead"); downloadBlob(b,name); }
+    refreshCount();
+  },"image/jpeg",0.92);
+}
+
+/* =====================================================================
+   Backdrops: Christmas scenes drawn by code. Each one takes a seed, so
+   the same style comes out a little different every time.
+   ===================================================================== */
+function mulberry32(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return((t^t>>>14)>>>0)/4294967296; }; }
+function makeRnd(seed){ const f=mulberry32(seed); return { f, r:(a,b)=>a+(b-a)*f(), i:(a,b)=>Math.floor(a+(b-a+1)*f()), pick:arr=>arr[Math.floor(f()*arr.length)] }; }
+const newSeed = ()=>1+Math.floor(Math.random()*2147483000);
+const rgba = (rgb,a)=>"rgba("+rgb+","+a+")";
+function hexRgb(h){ const n=parseInt(h.slice(1),16); return [(n>>16)&255,(n>>8)&255,n&255]; }
+function shade(h,amt){ const [r,g,b]=hexRgb(h), f=v=>Math.round(amt<0?v*(1+amt):v+(255-v)*amt); return "rgb("+f(r)+","+f(g)+","+f(b)+")"; }
+function circle(c,x,y,r){ c.beginPath(); c.arc(x,y,Math.max(.1,r),0,Math.PI*2); c.fill(); }
+function glow(c,x,y,r,rgb,a){ const g=c.createRadialGradient(x,y,0,x,y,r); g.addColorStop(0,rgba(rgb,a)); g.addColorStop(1,rgba(rgb,0)); c.fillStyle=g; c.fillRect(x-r,y-r,2*r,2*r); }
+function vgrad(c,h,stops,y0){ const g=c.createLinearGradient(0,y0||0,0,h); stops.forEach((s,i)=>g.addColorStop(i/(stops.length-1),s)); return g; }
+function unitCount(w,h,S,per){ return Math.round(per*(w/S)*(h/S)/1e6); } // scale counts with the picture's shape, not its pixel size
+function stars(c,w,h,r,S,n){
+  for(let i=0;i<n;i++){ c.fillStyle=rgba("255,255,240",r.r(.35,1)); circle(c,r.f()*w,r.f()*h,r.r(.6,2.2)*S); }
+}
+function snowfall(c,w,h,r,S,n){
+  for(let i=0;i<n;i++){ c.fillStyle=rgba("255,255,255",r.r(.45,.95)); circle(c,r.f()*w,r.f()*h,r.r(1.5,5.5)*S); }
+}
+function ridge(w,base,amp,r){
+  const f1=r.r(1,2.5), f2=r.r(3,6), p1=r.r(0,7), p2=r.r(0,7);
+  return x=>base+amp*(.65*Math.sin(x/w*Math.PI*2*f1+p1)+.35*Math.sin(x/w*Math.PI*2*f2+p2));
+}
+function fillRidge(c,w,h,yAt,fill){
+  c.fillStyle=fill; c.beginPath(); c.moveTo(0,h);
+  for(let i=0;i<=120;i++){ const x=w*i/120; c.lineTo(x,yAt(x)); }
+  c.lineTo(w,h); c.closePath(); c.fill();
+}
+function pine(c,x,base,ht,col,snow){
+  c.fillStyle="#3b2a1e"; c.fillRect(x-ht*.035,base-ht*.1,ht*.07,ht*.1);
+  for(let i=0;i<4;i++){
+    const bot=base-ht*.08-i*ht*.2, top=bot-ht*.38, half=ht*.42*(1-i*.22);
+    c.fillStyle=col; c.beginPath(); c.moveTo(x,top); c.lineTo(x+half,bot); c.lineTo(x-half,bot); c.closePath(); c.fill();
+    if(snow){
+      const d=bot-top;
+      c.fillStyle=rgba("255,255,255",.92); c.beginPath(); c.moveTo(x,top);
+      c.lineTo(x+half*.42,top+d*.42); c.lineTo(x+half*.15,top+d*.34); c.lineTo(x,top+d*.42); c.lineTo(x-half*.2,top+d*.33); c.lineTo(x-half*.42,top+d*.42); c.closePath(); c.fill();
+      c.fillRect(x-half*.95,bot-d*.06,half*1.9,d*.06);
+    }
+  }
+}
+function flakeDoodle(c,x,y,R,lw,col){ c.strokeStyle=col; iconSnowflake(c,x,y,R,lw); }
+
+// 1 · Snowy night: moon, stars, snowy hills and pine trees, falling snow
+function bdSnow(c,w,h,r){
+  const S=Math.min(w,h)/1000;
+  c.fillStyle=vgrad(c,h,["#06102a","#18325e","#3f6295"]); c.fillRect(0,0,w,h);
+  stars(c,w,h*.6,r,S,unitCount(w,h,S,170));
+  const mx=w*r.r(.12,.88), my=h*r.r(.07,.2), mr=55*S;
+  glow(c,mx,my,mr*5,"255,244,214",.32); c.fillStyle="#fbf3dc"; circle(c,mx,my,mr);
+  c.fillStyle=rgba("200,190,160",.25); circle(c,mx-mr*.3,my-mr*.2,mr*.2); circle(c,mx+mr*.25,my+mr*.3,mr*.14);
+  const L=[[.6,.045,"#8da6c8","#2b4a5e",14,[45,85],false],[.72,.04,"#c2d3ea","#1f3f45",9,[90,170],false],[.86,.03,"#eef4fb","#173b2c",0,[0,0],true]];
+  for(const [b,a,hill,tree,n,hr,front] of L){
+    const yAt=ridge(w,h*b,h*a,r);
+    for(let i=0;i<n;i++){ const x=r.f()*w; pine(c,x,yAt(x)+6*S,r.r(hr[0],hr[1])*S,tree,true); }
+    fillRidge(c,w,h,yAt,hill);
+    if(front){
+      const k=r.i(2,4);
+      for(let i=0;i<k;i++){ const left=i%2===0, x=left?w*r.r(-.04,.17):w*r.r(.83,1.04); pine(c,x,yAt(x)+30*S,h*r.r(.32,.52),tree,true); }
+    }
+  }
+  snowfall(c,w,h,r,S,unitCount(w,h,S,260));
+}
+
+// 2 · Fairy lights: soft out-of-focus lights and strings of bulbs
+const LIGHTS=["255,207,107","255,90,90","125,255,154","255,255,255","107,197,255","255,150,220"];
+function bdLights(c,w,h,r){
+  const S=Math.min(w,h)/1000, base=r.pick(["#5a0f1c","#0f3b25","#14264d","#3d1a4a"]);
+  const g=c.createRadialGradient(w/2,h*.45,0,w/2,h*.45,Math.hypot(w,h)*.6); g.addColorStop(0,base); g.addColorStop(1,"#040406");
+  c.fillStyle=g; c.fillRect(0,0,w,h);
+  c.globalCompositeOperation="lighter";
+  const n=unitCount(w,h,S,48);
+  for(let i=0;i<n;i++){
+    const col=r.pick(LIGHTS), rad=r.r(25,120)*S, x=r.f()*w, y=r.f()*h, a=r.r(.18,.4);
+    const b=c.createRadialGradient(x,y,0,x,y,rad); b.addColorStop(0,rgba(col,a*.8)); b.addColorStop(.82,rgba(col,a*.7)); b.addColorStop(.94,rgba(col,a*1.2)); b.addColorStop(1,rgba(col,0));
+    c.fillStyle=b; c.fillRect(x-rad,y-rad,2*rad,2*rad);
+  }
+  for(let i=0;i<unitCount(w,h,S,40);i++){ const col=r.pick(LIGHTS); glow(c,r.f()*w,r.f()*h,r.r(4,12)*S,col,.9); }
+  c.globalCompositeOperation="source-over";
+  const wires=r.i(2,3);
+  for(let j=0;j<wires;j++){
+    const y0=h*r.r(.03,.26), sag=h*r.r(.05,.13), yAt=t=>y0+sag*4*t*(1-t);
+    c.strokeStyle="#151515"; c.lineWidth=3*S; c.beginPath();
+    for(let i=0;i<=60;i++){ const t=i/60; c.lineTo(-.05*w+t*1.1*w, yAt(t)); } c.stroke();
+    const nb=Math.round(w/(75*S)), off=r.i(0,5);
+    for(let i=0;i<nb;i++){
+      const t=(i+.5)/nb, x=-.05*w+t*1.1*w, y=yAt(t)+12*S, col=LIGHTS[(i+off)%LIGHTS.length];
+      c.globalCompositeOperation="lighter"; glow(c,x,y+6*S,48*S,col,.55); c.globalCompositeOperation="source-over";
+      c.fillStyle="#222"; c.fillRect(x-5*S,y-12*S,10*S,9*S);
+      c.fillStyle=rgba(col,1); c.beginPath(); c.ellipse(x,y+6*S,8*S,13*S,0,0,Math.PI*2); c.fill();
+      c.fillStyle=rgba("255,255,255",.7); circle(c,x-3*S,y+2*S,2.5*S);
+    }
+  }
+}
+
+// 3 · Cosy lounge: decorated tree, fireplace with stockings, garland and wreath
+function blobGarland(c,pts,S,r,size){
+  for(const [x,y] of pts){
+    for(let k=0;k<3;k++){ c.fillStyle=r.pick(["#1e5a32","#2d7442","#174a29","#3a8a4f"]); circle(c,x+r.r(-1,1)*size*.6,y+r.r(-1,1)*size*.5,size*r.r(.5,.9)); }
+  }
+  for(const [x,y] of pts){ if(r.f()<.25){ c.fillStyle=r.pick(["#d6202f","#f2c14e","#e8e8e8"]); circle(c,x,y+size*.3,size*.32); } }
+}
+function bdLounge(c,w,h,r){
+  const S=Math.min(w,h)/1000, wall=r.pick([["#7a1824","#6a1420"],["#1f4d36","#1a412e"],["#263f66","#203658"]]);
+  c.fillStyle=wall[0]; c.fillRect(0,0,w,h);
+  c.fillStyle=wall[1]; for(let x=0;x<w;x+=64*S) c.fillRect(x,0,30*S,h);
+  glow(c,w/2,h*.4,Math.max(w,h)*.7,"255,200,120",.16);
+  const floorY=h*.86;
+  c.fillStyle="#2a1a12"; c.fillRect(0,h*.7,w,floorY-h*.7);
+  c.strokeStyle=rgba("255,220,180",.12); c.lineWidth=3*S;
+  for(let x=20*S;x<w;x+=170*S) c.strokeRect(x,h*.72,140*S,floorY-h*.74);
+  c.fillStyle="#6b4428"; c.fillRect(0,floorY,w,h-floorY);
+  c.strokeStyle=rgba("0,0,0",.25); c.lineWidth=2*S;
+  for(let y=floorY+28*S;y<h;y+=30*S){ c.beginPath(); c.moveTo(0,y); c.lineTo(w,y); c.stroke(); }
+  c.fillStyle="#1a100b"; c.fillRect(0,floorY-10*S,w,12*S);
+  const treeLeft=r.f()<.5, tx=treeLeft?w*r.r(.06,.16):w*r.r(.84,.94), fx=treeLeft?w*r.r(.82,.9):w*r.r(.1,.18);
+  // fireplace
+  const fw=340*S, fh=380*S, fl=fx-fw/2, ft=floorY-fh;
+  c.fillStyle="#8a3a2a"; c.fillRect(fl,ft,fw,fh);
+  c.strokeStyle=rgba("230,200,180",.45); c.lineWidth=2*S;
+  for(let y=ft,row=0;y<floorY;y+=24*S,row++){ c.beginPath(); c.moveTo(fl,y); c.lineTo(fl+fw,y); c.stroke();
+    for(let x=fl+(row%2?24*S:0);x<fl+fw;x+=48*S){ c.beginPath(); c.moveTo(x,y); c.lineTo(x,Math.min(y+24*S,floorY)); c.stroke(); } }
+  const bw=fw*.56, bh=fh*.5, bl=fx-bw/2, bt=floorY-bh;
+  c.fillStyle="#140806"; c.beginPath(); c.moveTo(bl,floorY); c.lineTo(bl,bt+bw*.25); c.quadraticCurveTo(fx,bt-bw*.05,bl+bw,bt+bw*.25); c.lineTo(bl+bw,floorY); c.closePath(); c.fill();
+  c.globalCompositeOperation="lighter"; glow(c,fx,floorY-bh*.25,bw*.9,"255,140,40",.55); c.globalCompositeOperation="source-over";
+  c.fillStyle="#4a2a17"; c.fillRect(bl+bw*.12,floorY-22*S,bw*.76,16*S);
+  for(let i=0;i<5;i++){
+    const x=bl+bw*(.22+i*.14), fh2=bh*r.r(.35,.62), fw2=bw*.11;
+    const gg=c.createLinearGradient(0,floorY-24*S-fh2,0,floorY-22*S); gg.addColorStop(0,"rgba(255,240,150,0)"); gg.addColorStop(.35,"#ffd24a"); gg.addColorStop(.8,"#ff7a1a"); gg.addColorStop(1,"#c2280e");
+    c.fillStyle=gg; c.beginPath(); c.moveTo(x,floorY-24*S-fh2);
+    c.bezierCurveTo(x+fw2*1.3,floorY-24*S-fh2*.45,x+fw2,floorY-22*S,x,floorY-22*S);
+    c.bezierCurveTo(x-fw2,floorY-22*S,x-fw2*1.3,floorY-24*S-fh2*.45,x,floorY-24*S-fh2); c.fill();
+  }
+  c.fillStyle="#3b2416"; c.fillRect(fl-fw*.08,ft-26*S,fw*1.16,30*S);
+  const mantelY=ft+4*S;
+  blobGarland(c,Array.from({length:22},(_,i)=>[fl-fw*.06+fw*1.12*i/21, mantelY+Math.sin(i/21*Math.PI*3)*10*S+12*S]),S,r,16*S);
+  const ns=r.i(2,3);
+  for(let i=0;i<ns;i++){
+    const sx=fl+fw*(i+1)/(ns+1), sy=mantelY+14*S, col=r.pick(["#c4161c","#1e7a3e","#c4161c"]);
+    c.fillStyle=col; c.beginPath(); c.moveTo(sx-26*S,sy); c.lineTo(sx+20*S,sy); c.lineTo(sx+20*S,sy+95*S);
+    c.quadraticCurveTo(sx+22*S,sy+130*S,sx-18*S,sy+128*S); c.lineTo(sx-58*S,sy+128*S); c.quadraticCurveTo(sx-70*S,sy+100*S,sx-26*S,sy+92*S); c.closePath();
+    if(!treeLeft){ c.save(); c.translate(sx,0); c.scale(-1,1); c.translate(-sx,0); c.fill(); c.restore(); } else c.fill();
+    c.fillStyle="#f4f1ea"; c.fillRect(sx-30*S,sy-4*S,54*S,26*S);
+  }
+  // tree
+  const th=h*r.r(.62,.74), tb=floorY-20*S, tw=th*.62;
+  c.fillStyle="#3b2416"; c.fillRect(tx-th*.035,tb-th*.05,th*.07,th*.07);
+  for(let i=0;i<5;i++){
+    const bot=tb-th*.04-i*th*.17, top=bot-th*.3, half=tw/2*(1-i*.17);
+    c.fillStyle=i%2?"#1b5130":"#174729"; c.beginPath(); c.moveTo(tx,top); c.lineTo(tx+half,bot); c.quadraticCurveTo(tx,bot+th*.04,tx-half,bot); c.closePath(); c.fill();
+  }
+  c.globalCompositeOperation="lighter";
+  for(let i=0;i<36;i++){ const v=r.f(), y=tb-th*.08-v*th*.78, half=tw/2*(1-v*.85)*.9; glow(c,tx+r.r(-half,half),y,12*S,"255,214,130",.9); }
+  c.globalCompositeOperation="source-over";
+  for(let i=0;i<20;i++){
+    const v=r.f(), y=tb-th*.08-v*th*.75, half=tw/2*(1-v*.85)*.85, x=tx+r.r(-half,half), col=r.pick(["#d6202f","#f2c14e","#3b6fd8","#e8e8e8","#b03ad8"]), br=r.r(11,17)*S;
+    const g=c.createRadialGradient(x-br*.35,y-br*.35,br*.1,x,y,br); g.addColorStop(0,"#fff"); g.addColorStop(.3,col); g.addColorStop(1,shade(col,-.5));
+    c.fillStyle=g; circle(c,x,y,br);
+  }
+  c.fillStyle="#f6cf4f"; starPath(c,tx,tb-th*1.0,34*S,15*S,5); c.fill();
+  c.globalCompositeOperation="lighter"; glow(c,tx,tb-th,90*S,"255,220,120",.5); c.globalCompositeOperation="source-over";
+  for(let i=0;i<3;i++){
+    const gw=r.r(70,120)*S, gh=r.r(55,95)*S, gx=tx+(i-1)*tw*.32-gw/2, col=r.pick(["#c4161c","#1e7a3e","#2b5cb8","#f2c14e"]);
+    c.fillStyle=col; c.fillRect(gx,floorY+6*S-gh,gw,gh); c.fillStyle="#f6e7a8"; c.fillRect(gx+gw/2-5*S,floorY+6*S-gh,10*S,gh); c.fillRect(gx,floorY+6*S-gh*.6,gw,8*S);
+  }
+  // garland swags across the top and a wreath above
+  const swags=r.i(3,4);
+  for(let s=0;s<swags;s++){
+    const x0=w*s/swags, x1=w*(s+1)/swags, pts=[];
+    for(let i=0;i<=24;i++){ const t=i/24; pts.push([x0+(x1-x0)*t, h*.02+h*.07*4*t*(1-t)]); }
+    blobGarland(c,pts,S,r,20*S);
+    c.fillStyle="#c4161c"; circle(c,x0,h*.03,16*S); circle(c,x0-14*S,h*.03+8*S,10*S); circle(c,x0+14*S,h*.03+8*S,10*S);
+  }
+  const wx=w/2+r.r(-.08,.08)*w, wy=h*.24, wr=78*S, ring=[];
+  for(let i=0;i<48;i++){ const a=i/48*Math.PI*2; ring.push([wx+Math.cos(a)*wr,wy+Math.sin(a)*wr]); }
+  blobGarland(c,ring,S,r,22*S);
+  c.fillStyle="#c4161c"; c.beginPath(); c.ellipse(wx-22*S,wy+wr,24*S,13*S,-.4,0,7); c.fill(); c.beginPath(); c.ellipse(wx+22*S,wy+wr,24*S,13*S,.4,0,7); c.fill(); circle(c,wx,wy+wr,10*S);
+}
+
+// 4 · Candy cane: bold diagonal stripes with peppermint swirls
+function bdCandy(c,w,h,r){
+  const S=Math.min(w,h)/1000, ang=(r.f()<.5?-1:1)*r.r(.45,.8), sw=r.r(42,70)*S, cols=r.pick([["#d6202f"],["#d6202f","#1e8a4c"],["#c8102e","#c8102e","#1e8a4c"]]);
+  c.fillStyle="#fff7f0"; c.fillRect(0,0,w,h);
+  c.save(); c.translate(w/2,h/2); c.rotate(ang); const D=Math.hypot(w,h);
+  let k=0; for(let x=-D;x<D;x+=sw*2.1,k++){ const col=cols[k%cols.length]; c.fillStyle=col; c.fillRect(x,-D,sw,2*D); c.globalAlpha=.75; c.fillRect(x+sw*1.35,-D,sw*.16,2*D); c.globalAlpha=1; }
+  c.restore();
+  const n=r.i(8,13);
+  for(let i=0;i<n;i++){
+    const x=r.f()*w, y=r.f()*h, R=r.r(45,105)*S, col=r.pick(["#d6202f","#1e8a4c"]);
+    c.fillStyle=rgba("0,0,0",.18); circle(c,x+5*S,y+7*S,R);
+    c.fillStyle="#fff"; circle(c,x,y,R);
+    c.fillStyle=col; const nseg=8, rot=r.r(0,6);
+    for(let s=0;s<nseg;s+=2){ c.beginPath(); c.moveTo(x,y); for(let t=0;t<=10;t++){ const a=rot+(s+t/10)*Math.PI*2/nseg, rr=R*.9; c.lineTo(x+Math.cos(a+ (1-t/10)*.35)*rr, y+Math.sin(a+(1-t/10)*.35)*rr); } c.closePath(); c.fill(); }
+    c.fillStyle="#fff"; circle(c,x,y,R*.16);
+    c.fillStyle=rgba("255,255,255",.55); c.beginPath(); c.ellipse(x-R*.35,y-R*.4,R*.28,R*.12,-.6,0,7); c.fill();
+  }
+}
+
+// 5 · Northern lights over a snowy forest
+function bdAurora(c,w,h,r){
+  const S=Math.min(w,h)/1000;
+  c.fillStyle=vgrad(c,h,["#010711","#05192c","#0c3442"]); c.fillRect(0,0,w,h);
+  stars(c,w,h*.7,r,S,unitCount(w,h,S,200));
+  c.globalCompositeOperation="lighter";
+  const cols=["60,255,160","80,210,255","190,110,255","120,255,120"], bands=r.i(2,4), step=Math.max(2,3*S);
+  for(let b=0;b<bands;b++){
+    const col=b===0?cols[0]:r.pick(cols), base=h*r.r(.22,.5), amp=h*r.r(.03,.09), ht=h*r.r(.16,.32);
+    const f1=r.r(1,2.4), p1=r.r(0,7), f2=r.r(3,7), p2=r.r(0,7), f3=r.r(2,5), p3=r.r(0,7);
+    for(let x=0;x<w;x+=step){
+      const t=x/w, y=base+amp*Math.sin(t*6.28*f1+p1)+amp*.35*Math.sin(t*6.28*f2+p2), I=.45+.55*Math.max(0,Math.sin(t*6.28*f3+p3));
+      const g=c.createLinearGradient(0,y-ht,0,y); g.addColorStop(0,rgba(col,0)); g.addColorStop(.7,rgba(col,.07*I)); g.addColorStop(.95,rgba(col,.26*I)); g.addColorStop(1,rgba(col,0));
+      c.fillStyle=g; c.fillRect(x,y-ht,step+1,ht);
+    }
+  }
+  c.globalCompositeOperation="source-over";
+  const back=ridge(w,h*.76,h*.025,r);
+  for(let i=0;i<26;i++){ const x=r.f()*w; pine(c,x,back(x)+5*S,r.r(50,110)*S,"#05121a",false); }
+  fillRidge(c,w,h,back,"#b9cddf");
+  const front=ridge(w,h*.89,h*.02,r);
+  fillRidge(c,w,h,front,"#eaf2f9");
+  for(let i=0;i<4;i++){ const left=i%2===0, x=left?w*r.r(-.04,.15):w*r.r(.85,1.04); pine(c,x,front(x)+25*S,h*r.r(.3,.48),"#04100c",false); }
+  snowfall(c,w,h,r,S,unitCount(w,h,S,90));
+}
+
+// 6 · Kiwi summer Christmas: beach, sea and a flowering pōhutukawa
+function bdBeach(c,w,h,r){
+  const S=Math.min(w,h)/1000, hz=h*r.r(.52,.6), sandY=hz+h*.15;
+  c.fillStyle=vgrad(c,hz,["#2a86da","#7cc4f5","#cdeeff"]); c.fillRect(0,0,w,hz);
+  const sx=w*r.pick([r.r(.08,.3),r.r(.7,.92)]), sy=h*r.r(.09,.18);
+  c.globalCompositeOperation="lighter"; glow(c,sx,sy,260*S,"255,240,190",.55); c.globalCompositeOperation="source-over";
+  c.fillStyle="#fff6d6"; circle(c,sx,sy,55*S);
+  for(let i=0;i<r.i(2,4);i++){ const cx=r.f()*w, cy=h*r.r(.08,.32), s=r.r(.7,1.3); c.fillStyle=rgba("255,255,255",.92); for(let k=0;k<6;k++) circle(c,cx+(k-2.5)*34*S*s,cy+Math.sin(k*1.7)*10*S*s,r.r(26,44)*S*s); }
+  const sea=c.createLinearGradient(0,hz,0,sandY); sea.addColorStop(0,"#1b6fa6"); sea.addColorStop(1,"#3fc0cf"); c.fillStyle=sea; c.fillRect(0,hz,w,sandY-hz);
+  c.fillStyle="#2f7d4a"; c.beginPath(); c.moveTo(w*r.r(.25,.45),hz); c.quadraticCurveTo(w*r.r(.5,.6),hz-h*.05,w*r.r(.65,.8),hz); c.fill(); // distant island
+  c.strokeStyle=rgba("255,255,255",.55); c.lineWidth=2*S;
+  for(let i=0;i<unitCount(w,h,S,60);i++){ const y=r.r(hz+4*S,sandY), x=r.f()*w, l=r.r(10,40)*S; c.beginPath(); c.moveTo(x,y); c.lineTo(x+l,y); c.stroke(); }
+  const sand=c.createLinearGradient(0,sandY,0,h); sand.addColorStop(0,"#e9cf93"); sand.addColorStop(1,"#f3dfad"); c.fillStyle=sand; c.fillRect(0,sandY,w,h-sandY);
+  c.strokeStyle=rgba("255,255,255",.9); c.lineWidth=7*S; c.beginPath();
+  for(let i=0;i<=80;i++){ const x=w*i/80; c.lineTo(x,sandY+Math.sin(i*.6)*5*S+4*S); } c.stroke();
+  // pōhutukawa: twisted trunk, dark leaves, crimson flowers
+  const left=r.f()<.5, tx=left?w*r.r(.02,.14):w*r.r(.86,.98), dir=left?1:-1;
+  // one stout leaning trunk that forks into spreading limbs
+  const fork=[tx+dir*r.r(.04,.1)*w, h*r.r(.5,.6)];
+  c.strokeStyle="#5b3a26"; c.lineCap="round"; c.lineJoin="round";
+  c.lineWidth=60*S; c.beginPath(); c.moveTo(tx-dir*30*S,h*1.03); c.quadraticCurveTo(tx+dir*r.r(-40,10)*S,h*.78,fork[0],fork[1]); c.stroke();
+  c.lineWidth=34*S; c.beginPath(); c.moveTo(tx+dir*40*S,h*1.03); c.quadraticCurveTo(tx+dir*60*S,h*.8,fork[0]+dir*10*S,fork[1]+30*S); c.stroke();
+  const tips=[];
+  for(let b=0;b<5;b++){
+    const ex=tx+dir*w*(-.04+b*.1+r.r(-.02,.03)), ey=h*(b%2?r.r(.12,.24):r.r(.26,.4)), mx=(fork[0]+ex)/2+r.r(-40,40)*S, my=(fork[1]+ey)/2+r.r(-30,50)*S;
+    c.lineWidth=r.r(14,26)*S; c.beginPath(); c.moveTo(fork[0],fork[1]); c.quadraticCurveTo(mx,my,ex,ey); c.stroke();
+    tips.push([ex,ey]);
+  }
+  for(const [ex,ey] of tips){
+    const R=r.r(170,240)*S;
+    for(let k=0;k<190;k++){ const a=r.r(0,6.28), d=R*Math.sqrt(r.f()); c.fillStyle=r.pick(["#2f5a2a","#3d6e33","#26481f","#4f7f3d"]); circle(c,ex+Math.cos(a)*d,ey+Math.sin(a)*d*.75,r.r(12,24)*S); }
+    for(let k=0;k<60;k++){
+      const a=r.r(0,6.28), d=R*Math.sqrt(r.f()), fx=ex+Math.cos(a)*d, fy=ey+Math.sin(a)*d*.75, fr=r.r(9,16)*S, col=r.pick(["#d4142a","#e8203a","#b30f22"]);
+      c.strokeStyle=col; c.lineWidth=2.2*S; c.beginPath();
+      for(let s=0;s<10;s++){ const aa=s/10*6.28; c.moveTo(fx,fy); c.lineTo(fx+Math.cos(aa)*fr,fy+Math.sin(aa)*fr); } c.stroke();
+      c.fillStyle="#ffd34d"; for(let s=0;s<10;s+=2){ const aa=s/10*6.28; circle(c,fx+Math.cos(aa)*fr,fy+Math.sin(aa)*fr,1.8*S); }
+    }
+  }
+  c.lineCap="butt";
+}
+
+// 7 · Hanging baubles on a rich background
+function bdBaubles(c,w,h,r){
+  const S=Math.min(w,h)/1000, bg=r.pick([["#0b1c3f","#1d3f7a"],["#3a0f2e","#6b1d4f"],["#0d3324","#1e5c40"],["#5c0d12","#9a1b22"]]);
+  c.fillStyle=vgrad(c,h,bg); c.fillRect(0,0,w,h);
+  for(let i=0;i<unitCount(w,h,S,26);i++) flakeDoodle(c,r.f()*w,r.f()*h,r.r(14,40)*S,2*S,rgba("255,255,255",.13));
+  c.globalCompositeOperation="lighter"; for(let i=0;i<unitCount(w,h,S,60);i++) glow(c,r.f()*w,r.f()*h,r.r(3,9)*S,"255,235,180",.8); c.globalCompositeOperation="source-over";
+  const n=r.i(9,13);
+  for(let i=0;i<n;i++){
+    const x=w*(i+.5)/n+r.r(-.3,.3)*w/n, central=Math.abs(x-w/2)<w*.25;
+    const L=h*(central?r.r(.03,.16):r.r(.08,.5)), R=r.r(40,82)*S, col=r.pick(["#d6202f","#1e8a4c","#f2c14e","#3b6fd8","#c0c4cc","#b03ad8"]);
+    c.strokeStyle="#d9b45a"; c.lineWidth=3*S; c.beginPath(); c.moveTo(x,0); c.lineTo(x,L); c.stroke();
+    c.beginPath(); c.arc(x,L+4*S,7*S,0,7); c.stroke();
+    c.fillStyle="#d9b45a"; c.fillRect(x-R*.26,L+8*S,R*.52,R*.24);
+    const cy=L+8*S+R*.2+R;
+    const g=c.createRadialGradient(x-R*.35,cy-R*.35,R*.08,x,cy,R); g.addColorStop(0,"#fff"); g.addColorStop(.28,shade(col,.15)); g.addColorStop(.75,col); g.addColorStop(1,shade(col,-.55));
+    c.fillStyle=g; circle(c,x,cy,R);
+    if(r.f()<.5){ c.save(); c.beginPath(); c.arc(x,cy,R,0,7); c.clip(); c.fillStyle=rgba(col==="#f2c14e"?"200,30,40":"255,225,140",.85); c.fillRect(x-R,cy-R*.14,2*R,R*.28); c.restore(); }
+    c.fillStyle=rgba("255,255,255",.6); c.beginPath(); c.ellipse(x-R*.38,cy-R*.42,R*.22,R*.1,-.7,0,7); c.fill();
+  }
+}
+
+const BACKDROPS=[
+  {id:"snow",name:"Snowy night",draw:bdSnow},
+  {id:"lights",name:"Fairy lights",draw:bdLights},
+  {id:"lounge",name:"Cosy lounge",draw:bdLounge},
+  {id:"candy",name:"Candy cane",draw:bdCandy},
+  {id:"aurora",name:"Northern lights",draw:bdAurora},
+  {id:"beach",name:"Kiwi summer",draw:bdBeach},
+  {id:"baubles",name:"Baubles",draw:bdBaubles},
+];
+const bdById = id => BACKDROPS.find(b=>b.id===id);
+function renderBackdrop(bd,w,h,into){
+  const cv=into||mkCanvas(w,h); if(cv.width!==Math.round(w)||cv.height!==Math.round(h)){ cv.width=Math.round(w); cv.height=Math.round(h); }
+  const c=cv.getContext("2d"); c.save(); c.clearRect(0,0,cv.width,cv.height);
+  try{ bdById(bd.id).draw(c,cv.width,cv.height,makeRnd(bd.seed)); }catch(e){ log("Backdrop draw failed: "+e.message); c.fillStyle="#123"; c.fillRect(0,0,cv.width,cv.height); }
+  c.restore(); c.globalCompositeOperation="source-over"; c.globalAlpha=1;
+  return cv;
+}
+const bdCache=new Map(); // full-size renders for the current strip
+function backdropAt(bd,w,h){
+  const key=bd.id+":"+bd.seed+":"+w+"x"+h;
+  if(!bdCache.has(key)){ if(bdCache.size>3) bdCache.clear(); bdCache.set(key, renderBackdrop(bd,w,h)); }
+  return bdCache.get(key);
+}
+
+/* ---------- which backdrop is in use ---------- */
+let current=null, guestPick=null, lastRandomId=null;
+function pickNext(){
+  const mode=$("bdMode").value;
+  if(mode==="off"){ current=null; }
+  else if(mode==="random"){
+    const pool=BACKDROPS.filter(b=>b.id!==lastRandomId), b=pool[Math.floor(Math.random()*pool.length)];
+    lastRandomId=b.id; current={id:b.id, seed:newSeed()};
+  } else { current={id:mode, seed:+$("bdSeed").value||1}; }
+  showBdChip();
+}
+function activeBd(){ if(guestPick) return guestPick.off ? null : guestPick; return current; }
+function showBdChip(){
+  const bd=activeBd(), chip=$("bdChip");
+  if(!bd){ chip.hidden=true; return; }
+  chip.hidden=false;
+  chip.textContent = SEG.failed ? "Backdrops unavailable: "+SEG.why : !SEG.ready ? "Backdrops loading…" : "Backdrop: "+bdById(bd.id).name+(guestPick?" (your pick)":"");
+}
+
+/* ---------- setup gallery ---------- */
+const THUMB_W=150, THUMB_H=200;
+const thumbSeeds={}; for(const b of BACKDROPS) thumbSeeds[b.id]=newSeed();
+if(bdById($("bdMode").value)) thumbSeeds[$("bdMode").value]=+$("bdSeed").value||1;
+function tileEl(label, art, pressed, onPick){
+  const t=document.createElement("button"); t.type="button"; t.className="tile"; t.setAttribute("aria-pressed", pressed?"true":"false");
+  t.appendChild(art); const s=document.createElement("span"); s.textContent=label; t.appendChild(s);
+  t.addEventListener("click", e=>{ e.stopPropagation(); onPick(); });
+  return t;
+}
+function wordArt(text){ const d=document.createElement("span"); d.className="art"; d.textContent=text; return d; }
+function buildGallery(){
+  const box=$("bdTiles"), mode=$("bdMode").value; box.textContent="";
+  box.appendChild(tileEl("Random", wordArt("?"), mode==="random", ()=>setMode("random")));
+  for(const b of BACKDROPS){
+    const cv=renderBackdrop({id:b.id, seed:thumbSeeds[b.id]}, THUMB_W, THUMB_H);
+    box.appendChild(tileEl(b.name, cv, mode===b.id, ()=>{ $("bdSeed").value=thumbSeeds[b.id]; setMode(b.id); }));
+  }
+  box.appendChild(tileEl("Real background", wordArt("Off"), mode==="off", ()=>setMode("off")));
+  $("btnReshuffle").disabled = !bdById(mode);
+}
+function setMode(m){ $("bdMode").value=m; saveSettings(); buildGallery(); pickNext(); }
+$("btnReshuffle").onclick=()=>{
+  const m=$("bdMode").value; if(!bdById(m)) return;
+  thumbSeeds[m]=newSeed(); $("bdSeed").value=thumbSeeds[m]; saveSettings(); buildGallery(); pickNext();
+};
+buildGallery();
+pickNext();
+
+/* ---------- guest picker on the booth screen ---------- */
+function openSheet(){
+  if(busy) return;
+  const box=$("sheetTiles"); box.textContent="";
+  const close=()=>{ $("sheet").hidden=true; showBdChip(); };
+  box.appendChild(tileEl("Surprise me", wordArt("?"), false, ()=>{ guestPick=null; if($("bdMode").value==="random") pickNext(); else { const b=BACKDROPS[Math.floor(Math.random()*BACKDROPS.length)]; guestPick={id:b.id, seed:newSeed()}; } close(); }));
+  for(const b of BACKDROPS){
+    const seed=newSeed(), cv=renderBackdrop({id:b.id, seed}, THUMB_W, THUMB_H);
+    box.appendChild(tileEl(b.name, cv, false, ()=>{ guestPick={id:b.id, seed}; close(); }));
+  }
+  box.appendChild(tileEl("No backdrop", wordArt("Off"), false, ()=>{ guestPick={off:true}; close(); }));
+  $("sheet").hidden=false;
+}
+$("btnPick").addEventListener("click", e=>{ e.stopPropagation(); unlockAudio(); openSheet(); });
+$("sheet").addEventListener("click", e=>{ e.stopPropagation(); if(e.target===$("sheet")) $("sheet").hidden=true; });
+$("btnSheetClose").addEventListener("click", e=>{ e.stopPropagation(); $("sheet").hidden=true; });
+function syncPickButton(){ $("btnPick").hidden = $("bdGuest").value!=="1"; }
+$("bdGuest").addEventListener("change", syncPickButton); syncPickButton();
+
+/* =====================================================================
+   Person cut-out (MediaPipe Selfie Segmentation, hosted in this repo)
+   ===================================================================== */
+let segChain=Promise.resolve();
+function segRun(img, ow, oh, target){
+  // Run one image through the model; copy its mask (alpha = how sure it is this pixel is a person) into target
+  const job=segChain.then(()=>new Promise((res,rej)=>{
+    const t=setTimeout(()=>{ SEG.resolve=null; rej(new Error("cut-out timed out")); }, 4000);
+    SEG.resolve=r=>{
+      clearTimeout(t);
+      const cv=target||mkCanvas(ow,oh); if(cv.width!==ow||cv.height!==oh){ cv.width=ow; cv.height=oh; }
+      const c=cv.getContext("2d",{willReadFrequently:true}); c.globalCompositeOperation="copy"; c.drawImage(r.segmentationMask,0,0,ow,oh); c.globalCompositeOperation="source-over";
+      res(cv);
+    };
+    SEG.inst.send({image:img}).catch(e=>{ clearTimeout(t); SEG.resolve=null; rej(e); });
+  }));
+  segChain=job.catch(()=>{});
+  return job;
+}
+async function initSeg(){
+  try{
+    if(typeof SelfieSegmentation==="undefined") throw new Error("library didn't load");
+    SEG.inst=new SelfieSegmentation({ locateFile:f=>"vendor/selfie_segmentation/"+f });
+    SEG.inst.setOptions({ modelSelection:0, selfieMode:false });
+    SEG.inst.onResults(r=>{ const f=SEG.resolve; SEG.resolve=null; if(f) f(r); });
+    await SEG.inst.initialize();
+    const warm=mkCanvas(64,64); warm.getContext("2d").fillRect(0,0,64,64);
+    await segRun(warm,64,64);
+    SEG.ready=true;
+    $("segStatus").textContent="Cut-out ready: backdrops will appear behind people."; $("segStatus").className="status ok";
+    log("Person cut-out ready");
+  }catch(e){
+    SEG.failed=true; SEG.why=e.message||String(e);
+    $("segStatus").textContent="Backdrops unavailable ("+SEG.why+"). The booth will use the real background."; $("segStatus").className="status bad";
+    log("Cut-out failed: "+SEG.why);
+  }
+  showBdChip();
+}
+initSeg();
+
+// Firm up the soft mask edges: below LO counts as background, above HI as person
+const LUT=new Uint8ClampedArray(256);
+(function(){ const LO=.3, HI=.72; for(let i=0;i<256;i++){ const t=Math.min(1,Math.max(0,(i/255-LO)/(HI-LO))); LUT[i]=Math.round(255*t*t*(3-2*t)); } })();
+function refineMask(cv, prev){
+  const c=cv.getContext("2d",{willReadFrequently:true}), img=c.getImageData(0,0,cv.width,cv.height), d=img.data, n=cv.width*cv.height;
+  // the model puts its confidence in the alpha channel; fall back to red if alpha is always solid
+  let useRed=true; for(let i=3;i<d.length;i+=4*97){ if(d[i]<255){ useRed=false; break; } }
+  const ch=useRed?0:3;
+  for(let i=0;i<n;i++){
+    let v=d[i*4+ch];
+    if(prev){ v=prev[i]*.4+v*.6; prev[i]=v; }
+    d[i*4]=d[i*4+1]=d[i*4+2]=255; d[i*4+3]=LUT[v|0];
+  }
+  c.putImageData(img,0,0);
+  return cv;
+}
+// Person over backdrop; fade lightens only the backdrop (for thermal prints)
+function composite(shot, mask, bd, fade, outW){
+  const ow=Math.round(outW||shot.width), oh=Math.round(ow*shot.height/shot.width);
+  const p=mkCanvas(ow,oh), pc=p.getContext("2d");
+  pc.drawImage(shot,0,0,ow,oh); pc.globalCompositeOperation="destination-in"; pc.drawImage(mask,0,0,ow,oh);
+  const o=mkCanvas(ow,oh), oc=o.getContext("2d");
+  oc.drawImage(bd,0,0,ow,oh);
+  if(fade>0){ oc.fillStyle="rgba(255,255,255,"+fade+")"; oc.fillRect(0,0,ow,oh); }
+  oc.drawImage(p,0,0);
+  return o;
+}
+
+/* ---------- booth ---------- */
+let stream=null, busy=false, wakeLock=null, actx=null;
+function unlockAudio(){ try{ actx = actx || new (window.AudioContext||window.webkitAudioContext)(); if(actx.state==="suspended") actx.resume(); }catch(e){} }
+// Synthesised camera shutter: two short filtered noise clicks (open + close)
+function shutter(){
+  if($("beep").value!=="1" || !actx) return;
+  try{
+    const sr=actx.sampleRate, len=Math.floor(sr*0.06), buf=actx.createBuffer(1,len,sr), d=buf.getChannelData(0);
+    for(let i=0;i<len;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/len,3);
+    const click=(t,freq,vol)=>{
+      const src=actx.createBufferSource(), f=actx.createBiquadFilter(), g=actx.createGain();
+      src.buffer=buf; f.type="bandpass"; f.frequency.value=freq; f.Q.value=0.8; g.gain.value=vol;
+      src.connect(f).connect(g).connect(actx.destination); src.start(t);
+    };
+    const t=actx.currentTime;
+    click(t, 3200, 1.6);       // shutter opens
+    click(t+0.085, 1800, 1.3); // shutter closes
+  }catch(e){}
+}
+function beep(freq, ms, vol){
+  if($("beep").value!=="1" || !actx) return;
+  try{
+    const o=actx.createOscillator(), g=actx.createGain(), t=actx.currentTime;
+    o.type="square"; o.frequency.value=freq;
+    g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(vol||0.4,t+0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+ms/1000);
+    o.connect(g).connect(actx.destination); o.start(t); o.stop(t+ms/1000+0.02);
+  }catch(e){}
+}
+const video=$("video"), view=$("view"), viewCtx=view.getContext("2d");
+
+async function startCamera(){
+  if(stream) stream.getTracks().forEach(t=>t.stop());
+  stream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:$("facing").value, width:{ideal:1920}, height:{ideal:1440} }, audio:false });
+  video.srcObject=stream; await video.play();
+  layoutVideo();
+}
+function zoomVal(){ const z=parseFloat($("zoom").value); return z>=1 ? z : 1; }
+const front = ()=>$("facing").value==="user";
+function cropRect(){ const vw=video.videoWidth, vh=video.videoHeight, z=zoomVal(), w=vw/z, h=vh/z; return {x:(vw-w)/2, y:(vh-h)/2, w, h}; }
+function drawCrop(ctx,w,h){
+  const r=cropRect(); ctx.save();
+  if(front()){ ctx.translate(w,0); ctx.scale(-1,1); } // front camera shows (and saves) as a mirror
+  ctx.drawImage(video,r.x,r.y,r.w,r.h,0,0,w,h); ctx.restore();
+}
+// Size the picture box to the whole camera frame (letterboxed); the canvas shows the zoomed centre
+function layoutVideo(){
+  const vw=video.videoWidth, vh=video.videoHeight, bw=$("booth").clientWidth, bh=$("booth").clientHeight;
+  if(!vw || !bw) return;
+  const sc=Math.min(bw/vw, bh/vh), dw=vw*sc, dh=vh*sc;
+  Object.assign($("vwrap").style,{ left:((bw-dw)/2)+"px", top:((bh-dh)/2)+"px", width:dw+"px", height:dh+"px" });
+  let k=Math.min(window.devicePixelRatio||1, 2); k=Math.min(k, 1600/Math.max(dw,dh));
+  view.width=Math.round(dw*k); view.height=Math.round(dh*k);
+}
+window.addEventListener("resize", layoutVideo);
+video.addEventListener("loadedmetadata", layoutVideo);
+$("zoom").addEventListener("change", layoutVideo);
+
+/* live preview: camera → cut-out → over the backdrop, on the canvas */
+const LIVE_W=320;
+const live={ small:mkCanvas(LIVE_W,240), frame:mkCanvas(1,1), mask:mkCanvas(LIVE_W,240), person:mkCanvas(1,1), bd:mkCanvas(1,1), bdKey:"", prev:null, busy:false, raf:false, fails:0 };
+function previewBd(bd){
+  const key=bd.id+":"+bd.seed+":"+view.width+"x"+view.height;
+  if(live.bdKey!==key){ renderBackdrop(bd,view.width,view.height,live.bd); live.bdKey=key; }
+  return live.bd;
+}
+async function liveStep(bd){
+  const r=cropRect(), sw=LIVE_W, sh=Math.round(LIVE_W*r.h/r.w), VW=view.width, VH=view.height;
+  if(live.small.height!==sh){ live.small.height=sh; live.prev=null; }
+  if(live.frame.width!==VW||live.frame.height!==VH){ live.frame.width=live.person.width=VW; live.frame.height=live.person.height=VH; }
+  drawCrop(live.small.getContext("2d"),sw,sh);
+  drawCrop(live.frame.getContext("2d"),VW,VH);   // keep the frame that matches this mask
+  await segRun(live.small,sw,sh,live.mask);
+  if(!live.prev || live.prev.length!==sw*sh){ live.prev=new Float32Array(sw*sh); live.prev.fill(0); }
+  refineMask(live.mask, live.prev);
+  const pc=live.person.getContext("2d");
+  pc.globalCompositeOperation="copy"; pc.drawImage(live.frame,0,0);
+  pc.globalCompositeOperation="destination-in"; pc.drawImage(live.mask,0,0,VW,VH);
+  pc.globalCompositeOperation="source-over";
+  viewCtx.drawImage(previewBd(bd),0,0); viewCtx.drawImage(live.person,0,0);
+  live.fails=0;
+}
+function tick(){
+  if($("booth").hidden){ live.raf=false; return; }
+  requestAnimationFrame(tick);
+  if(!video.videoWidth || !view.width) return;
+  const bd=activeBd();
+  if(!bd || !SEG.ready){ drawCrop(viewCtx,view.width,view.height); return; }
+  if(live.busy) return;
+  live.busy=true;
+  liveStep(bd).catch(e=>{ if(++live.fails===5) log("Live cut-out keeps failing: "+e.message); drawCrop(viewCtx,view.width,view.height); }).finally(()=>{ live.busy=false; });
+}
+function startRender(){ if(live.raf) return; live.raf=true; requestAnimationFrame(tick); }
+
+// Keep the screen on while the booth is open; re-take the lock whenever Android drops it
+async function keepAwake(){
+  if($("booth").hidden || !("wakeLock" in navigator)) return;
+  if(wakeLock && !wakeLock.released) return;
+  try{
+    wakeLock = await navigator.wakeLock.request("screen");
+    wakeLock.addEventListener("release", ()=>{ log("Screen lock released"); setTimeout(keepAwake, 1000); });
+    log("Screen will stay on");
+  }catch(e){ log("Screen wake lock refused: "+e.message); }
+}
+setInterval(keepAwake, 30000);
+document.addEventListener("visibilitychange",()=>{ if(!$("booth").hidden && document.visibilityState==="visible") keepAwake(); });
+
+$("btnStart").onclick = async ()=>{
+  unlockAudio();
+  try{
+    $("booth").hidden=false; $("setup").hidden=true; document.body.classList.add("booth-on");
+    try{ await document.documentElement.requestFullscreen?.(); }catch(e){}
+    await startCamera(); keepAwake(); startRender();
+    if(!P.device) setStatus("No printer connected: photos will be taken but not printed","warn");
+    fontsReady();
+    idle();
+  }catch(e){ log("Camera failed: "+e.message); alertBack("Camera couldn't start: "+e.message); }
+};
+function alertBack(msg){ exitBooth(); setStatus(msg,"bad"); }
+function exitBooth(){
+  if(stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; }
+  try{ wakeLock?.release(); }catch(e){}
+  try{ if(document.fullscreenElement) document.exitFullscreen(); }catch(e){}
+  $("sheet").hidden=true; guestPick=null;
+  $("booth").hidden=true; $("setup").hidden=false; document.body.classList.remove("booth-on");
+}
+// Exit only after holding the button for 2 s, so a stray tap can't close the booth
+let exitTimer=null;
+const exitBtn=$("btnExit");
+exitBtn.addEventListener("click", e=>e.stopPropagation());
+exitBtn.addEventListener("pointerdown", e=>{ e.stopPropagation(); exitBtn.textContent="Keep holding…"; exitTimer=setTimeout(()=>{ exitBtn.textContent="Hold to exit"; exitBooth(); },2000); });
+for(const ev of ["pointerup","pointerleave","pointercancel"]) exitBtn.addEventListener(ev, ()=>{ clearTimeout(exitTimer); exitBtn.textContent="Hold to exit"; });
+// Ask before the page is reloaded or closed while the booth is running
+window.addEventListener("beforeunload", e=>{ if(!$("booth").hidden || P.device){ e.preventDefault(); e.returnValue=""; } });
+
+function idle(){ $("count").textContent=""; $("shotInfo").textContent=""; $("prompt").textContent = "Press the button!"; showBdChip(); }
+
+function grab(){
+  // capture only the zoomed-in centre, matching what's on screen
+  const r=cropRect(), c=mkCanvas(r.w,r.h);
+  drawCrop(c.getContext("2d"),c.width,c.height); return c;
+}
+// Turn a raw camera shot into the colour photo and the print photo
+async function finishShot(raw, bd){
+  if(!bd || !SEG.ready) return { colour:raw, print:raw };
+  try{
+    const mask=refineMask(await segRun(raw,Math.round(raw.width/2),Math.round(raw.height/2)), null);
+    const full=backdropAt(bd,raw.width,raw.height);
+    return { colour:composite(raw,mask,full,0), print:composite(raw,mask,full,(+$("bdFade").value)/100, 720) };
+  }catch(e){ log("Cut-out failed for this photo ("+e.message+"), using the real background"); return { colour:raw, print:raw }; }
+}
+async function runSession(){
+  unlockAudio(); keepAwake();
+  if(busy || $("booth").hidden) return;
+  busy=true; $("sheet").hidden=true;
+  const n=+$("shots").value, cd=+$("cd").value, prints=[];
+  const perPhoto = $("bdMode").value==="random" && $("bdEvery").value==="photo" && !guestPick;
+  try{
+    for(let s=1;s<=n;s++){
+      if(s>1 && perPhoto) pickNext();
+      $("prompt").textContent = s===1 ? "Get ready!" : "Next pose!";
+      $("shotInfo").textContent = "Photo "+s+" of "+n;
+      if(s===1){ for(let c=cd;c>0;c--){ $("count").textContent=c; beep(c===1?880:660, 160); await sleep(1000); } }
+      else { await sleep(1500); } // quick gap to change pose, no countdown
+      $("count").textContent="";
+      shutter();
+      const bd=activeBd(), raw=grab();
+      const f=$("flash"); f.classList.add("on"); await sleep(60); f.classList.remove("on");
+      const shot=await finishShot(raw, bd);
+      prints.push(shot.print); savePhoto(shot.colour);
+      await sleep(150);
+    }
+    $("shotInfo").textContent="";
+    if($("printOn").value==="1"){
+      $("prompt").textContent = (printing||queue.length) ? "Your strip is in the print queue!" : "Printing your strip!";
+      await fontsReady();
+      enqueuePrint(buildStrip(prints));
+    } else {
+      $("prompt").textContent = "Got it!";
+      log("Printing is off: photos saved, no strip printed");
+    }
+    await sleep(2500); // let people read the message, then ready for the next group
+  }finally{
+    busy=false; waveCooldownUntil=Date.now()+4000;
+    guestPick=null; if($("bdMode").value==="random") pickNext(); // next group gets a fresh scene
+    if(!$("booth").hidden) idle();
+  }
+}
+
+/* ---------- test print ---------- */
+$("btnTest").onclick = async ()=>{
+  await fontsReady();
+  const cv=mkCanvas(W,440);
+  const ctx=cv.getContext("2d"); ctx.fillStyle="#fff"; ctx.fillRect(0,0,W,440);
+  const grd=ctx.createLinearGradient(12,0,W-12,0); grd.addColorStop(0,"#000"); grd.addColorStop(1,"#fff");
+  ctx.fillStyle=grd; ctx.fillRect(12,150,W-24,90);
+  ditherCanvas(cv);
+  ctx.fillStyle="#000"; ctx.textAlign="center";
+  ctx.font="800 26px Rubik, sans-serif"; ctx.fillText("▲ TOP OF STRIP ▲", W/2, 40);
+  ctx.font="18px Rubik, sans-serif"; ctx.fillText("Booth test · "+kindName(P.kind)+" · darkness "+$("dark").value, W/2, 80);
+  ctx.fillText("Gradient should run black → white:", W/2, 130);
+  ctx.strokeRect(12,260,W-24,40); ctx.fillText("Box edges should be sharp", W/2, 287);
+  iconTree(ctx,W/2-70,370,1.3); iconHolly(ctx,W/2,370,1.3,0); iconGift(ctx,W/2+70,372,1.2);
+  candyBorder(ctx,W,440,6);
+  enqueuePrint(cv);
+};
+
+/* ---------- wave to start ---------- */
+const wcv=document.createElement("canvas"); wcv.width=80; wcv.height=60;
+const wctx=wcv.getContext("2d",{willReadFrequently:true});
+let prevLum=null, waveHits=0, waveCooldownUntil=0;
+// Bar across the top of what's visible on screen, as fractions of the screen
+const WAVE_BAR={ x:0.02, y:0.02, w:0.96, h:0.2 };
+function waveOn(){ return $("wave").value==="top"; }
+function placeWaveZone(){
+  const el=$("waveZone");
+  if(!waveOn() || !video.videoWidth){ el.hidden=true; return; }
+  const wr=$("vwrap"), dw=wr.clientWidth, dh=wr.clientHeight, ox=wr.offsetLeft, oy=wr.offsetTop, z=WAVE_BAR; // the visible picture box
+  Object.assign(el.style,{ left:(ox+z.x*dw)+"px", top:(oy+z.y*dh)+"px", width:(z.w*dw)+"px", height:(z.h*dh)+"px" });
+  el.hidden=false;
+}
+// The whole camera picture is shown, so the bar's fractions map straight onto the camera frame
+function waveZoneFrame(){
+  const z=WAVE_BAR, k=1/zoomVal(), o=(1-k)/2; // on-screen fractions -> camera frame through the centre zoom
+  let x=o+z.x*k; const w=z.w*k, y=o+z.y*k, h=z.h*k;
+  if(front()) x=1-x-w; // front camera is shown mirrored
+  return {x,y,w,h};
+}
+window.addEventListener("resize", placeWaveZone);
+video.addEventListener("loadedmetadata", placeWaveZone);
+function waveTick(){
+  if($("booth").hidden || !waveOn() || !video.videoWidth){ prevLum=null; waveHits=0; return; }
+  placeWaveZone();
+  const z=waveZoneFrame();
+  wctx.drawImage(video,0,0,80,60);
+  const d=wctx.getImageData(0,0,80,60).data, lum=new Uint8Array(4800);
+  for(let i=0;i<4800;i++) lum[i]=(d[i*4]*3+d[i*4+1]*6+d[i*4+2])/10;
+  if(prevLum){
+    const x0=Math.floor(z.x*80), x1=Math.ceil((z.x+z.w)*80), y0=Math.floor(z.y*60), y1=Math.ceil((z.y+z.h)*60);
+    let zs=0,zn=0,gs=0;
+    for(let y=0;y<60;y++) for(let x=0;x<80;x++){
+      const i=y*80+x, df=Math.abs(lum[i]-prevLum[i]); gs+=df;
+      if(x>=x0&&x<x1&&y>=y0&&y<y1){ zs+=df; zn++; }
+    }
+    const zone=zs/Math.max(1,zn), global=gs/4800, thr=+$("waveSens").value;
+    // movement in the box, but not the whole picture changing (lighting, someone walking past the lens)
+    const moving = zone>thr && zone>2*global;
+    waveHits = moving ? waveHits+1 : Math.max(0, waveHits-0.5); // decays slowly so a quick wave still counts
+    $("waveZone").classList.toggle("active", moving);
+    if(waveHits>=2 && !busy && $("sheet").hidden && Date.now()>waveCooldownUntil){
+      waveHits=0; log("Wave detected"); runSession();
+    }
+  }
+  prevLum=lum;
+}
+setInterval(waveTick, 120);
+
+// Tap anywhere, or any key from a Bluetooth remote / keyboard.
+$("booth").addEventListener("click", runSession);
+document.addEventListener("keydown", e=>{
+  if($("booth").hidden){
+    if(e.target.matches && e.target.matches("input,select")) return;
+    log("Key in setup: key="+e.key+" code="+e.code+" keyCode="+e.keyCode);
+    return;
+  }
+  if(e.key==="Escape"){ exitBooth(); return; }
+  e.preventDefault();
+  log(new Date().toLocaleTimeString("en-NZ")+" remote/key: key="+e.key+" code="+e.code+(busy?" (ignored, booth busy)":""));
+  unlockAudio(); beep(busy?300:1500, 60, 0.25); // short chirp so you can hear every press arrive, low buzz if the booth is busy
+  runSession();
+});
+
+// After a reload, reconnect to the printer chosen before (needs Chrome's remembered-device support)
+async function restorePrinter(){
+  let saved=null; try{ saved=JSON.parse(localStorage.getItem(K.printer)||"null"); }catch(e){}
+  if(!saved) return;
+  if(!navigator.bluetooth || !navigator.bluetooth.getDevices){
+    setStatus("Tap Connect printer to reconnect to "+(saved.name||"the printer")+" (this Chrome can't reconnect by itself)","warn"); return;
+  }
+  try{
+    const devs=await navigator.bluetooth.getDevices();
+    const d=devs.find(x=>x.id===saved.id) || devs.find(x=>x.name===saved.name);
+    if(!d){ setStatus("Tap Connect printer to reconnect to "+(saved.name||"the printer"),"warn"); return; }
+    P.device=d;
+    d.addEventListener("gattserverdisconnected", ()=>log("Printer disconnected (normal between prints)"));
+    setStatus("Reconnecting to "+(d.name||"printer")+"…","warn");
+    const finish=async()=>{
+      await gattConnect();
+      P.kind = $("proto").value!=="auto" ? $("proto").value : (saved.kind || await detectKind());
+      setStatus("Reconnected to "+(d.name||"printer")+" ("+kindName(P.kind)+" protocol)","ok");
+      $("btnTest").disabled=false; log("Restored printer "+d.name);
+    };
+    try{ await finish(); }
+    catch(e){
+      if(d.watchAdvertisements){
+        log("Waiting for the printer to appear…");
+        d.addEventListener("advertisementreceived", async ()=>{ try{ d.unwatchAdvertisements?.(); }catch(_){} try{ await finish(); }catch(err){ log("Reconnect failed: "+err.message); } }, {once:true});
+        await d.watchAdvertisements();
+      } else throw e;
+    }
+  }catch(e){ log("Restore failed: "+e.message); setStatus("Tap Connect printer to reconnect","warn"); }
+}
+restorePrinter();
+
+/* ---------- phone remote (PeerJS over the internet) ---------- */
+const RPRE="eixmas-booth-"; // different from the Halloween booth, so the two can never connect to each other
+const R={ peer:null, conns:new Set(), code:null };
+function rSet(msg, cls){ $("rStatus").textContent=msg; $("rStatus").className="status "+(cls||""); updateRChip(); }
+function updateRChip(){
+  const n=[...R.conns].filter(c=>c.open).length;
+  $("rChip").textContent = R.code ? (n ? "Phone remote connected" : "Remote code "+R.code) : "";
+}
+function getCode(fresh){
+  let c=null; try{ c=localStorage.getItem(K.code); }catch(e){}
+  if(fresh || !/^\d{4}$/.test(c||"")){ c=String(1000+Math.floor(Math.random()*9000)); try{ localStorage.setItem(K.code,c); }catch(e){} }
+  return c;
+}
+function boothState(){
+  if($("booth").hidden) return "setup";
+  return busy ? "busy" : "ready";
+}
+function rBroadcast(msg){ for(const c of R.conns) if(c.open) try{ c.send(msg); }catch(e){} }
+function startRemote(fresh){
+  if(typeof Peer==="undefined"){ rSet("Phone remote unavailable (couldn't load the connection library; check internet)","bad"); return; }
+  try{ R.peer && R.peer.destroy(); }catch(e){}
+  R.conns.clear();
+  R.code=getCode(fresh); $("rCode").textContent=R.code;
+  rSet("Connecting…","warn");
+  const peer=new Peer(RPRE+R.code, { debug:1 });
+  R.peer=peer;
+  peer.on("open", ()=>{ rSet("Ready: waiting for the remote phone","ok"); log("Phone remote ready, code "+R.code); });
+  peer.on("connection", conn=>{
+    conn.on("open", ()=>{
+      R.conns.add(conn); log("Phone remote connected");
+      rSet("Remote phone connected ✓","ok");
+      conn.send({type:"state", state:boothState()});
+    });
+    conn.on("data", d=>{
+      if(!d || d.type!=="shoot") return;
+      const st=boothState();
+      log("Phone remote press ("+st+")");
+      if(st==="ready"){ conn.send({type:"ack", result:"started"}); runSession(); }
+      else conn.send({type:"ack", result:st});
+    });
+    const gone=()=>{ R.conns.delete(conn); updateRChip(); if(![...R.conns].some(c=>c.open)) rSet("Ready: waiting for the remote phone","ok"); };
+    conn.on("close", gone); conn.on("error", gone);
+  });
+  peer.on("disconnected", ()=>{ log("Phone remote: lost the connection service, retrying"); rSet("Reconnecting…","warn"); setTimeout(()=>{ try{ if(!peer.destroyed) peer.reconnect(); }catch(e){} }, 2000); });
+  peer.on("error", err=>{
+    log("Phone remote error: "+err.type);
+    if(err.type==="unavailable-id"){ rSet("Code in use, picking a new one…","warn"); setTimeout(()=>startRemote(true), 500); }
+    else if(err.type==="network" || err.type==="server-error" || err.type==="socket-error" || err.type==="socket-closed"){
+      rSet("No connection to the remote service, retrying…","warn");
+      setTimeout(()=>{ if(R.peer===peer) startRemote(false); }, 5000);
+    }
+  });
+}
+$("btnNewCode").onclick=()=>startRemote(true);
+// tell connected remotes when the booth becomes ready/busy
+let lastState=null;
+setInterval(()=>{ const st=boothState(); if(st!==lastState){ lastState=st; rBroadcast({type:"state", state:st}); } updateRChip(); }, 400);
+startRemote(false);
+
+log("Ready. Web Bluetooth "+(navigator.bluetooth?"available":"NOT available")+", secure context: "+window.isSecureContext);
+</script>
+</body>
+</html>
