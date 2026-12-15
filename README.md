@@ -14,5 +14,6 @@ A phone-based party photo booth for "Merry Christmas from the EI team". It print
   - The person cut-out is MediaPipe Selfie Segmentation (Apache-2.0). It's served from `vendor/selfie_segmentation/`, so it doesn't rely on another website. If it fails to load, the booth falls back to the real background.
 - **Strip:** two photos by default, "Merry Christmas" / "from the EI team" / "Christmas 2026", a tree, a gift, snowflakes and stars in the header, holly on the photo corners, and a candy-cane border.
 - **Separate from the Halloween booth:** the remote peer prefix is `eixmas-booth-`, and the settings, printer memory, remote code and photo store (`xmas-booth-photos`) use their own names. Both pages live on makesewdo.github.io, so they would otherwise share them. Photos save as `xmas-booth-<UTC time>-N.jpg`.
+- **Strip copies:** every strip is also kept as `xmas-strip-<UTC time>-N-colour.jpg` (full colour, 4× size) and `-print.png` (the exact thermal print, enlarged 4×). Setup → Strip text → **Copies of each strip** turns this off or keeps colour only. Strips are saved even when printing is off.
 
 Everything else (printer protocols, print queue with timeouts and resume, IndexedDB photo store and auto-save, wake lock, hold-to-exit, wave-to-start) is carried over from the Halloween booth.

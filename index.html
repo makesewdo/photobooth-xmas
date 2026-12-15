@@ -199,12 +199,19 @@ details summary{cursor:pointer;color:var(--muted)}
         <option value="off">Don't keep colour photos</option>
       </select>
     </label>
+    <label><span>Copies of each strip</span>
+      <select id="saveStrips">
+        <option value="both">Keep the colour strip and the print version</option>
+        <option value="colour">Keep the colour strip only</option>
+        <option value="off">Don't keep strips</option>
+      </select>
+    </label>
   </div>
 
   <div class="panel">
     <h2>Party photos</h2>
     <div id="phCount" class="status">Checking…</div>
-    <p class="hint">Photos (with their backdrop) are kept inside this page in Chrome until you save them. They go to the phone's Download folder (back that folder up in Google Photos). Don't clear Chrome's site data or browsing history before saving them.</p>
+    <p class="hint">Photos (with their backdrop) and strip copies are kept inside this page in Chrome until you save them. They go to the phone's Download folder (back that folder up in Google Photos). Don't clear Chrome's site data or browsing history before saving them.</p>
     <label><span>Auto-save new photos to the phone</span>
       <select id="autoSave">
         <option value="60">Every hour</option>
@@ -296,7 +303,7 @@ function setStatus(msg, cls){ const el=$("pStatus"); el.textContent=msg; el.clas
 function mkCanvas(w,h){ const c=document.createElement("canvas"); c.width=Math.max(1,Math.round(w)); c.height=Math.max(1,Math.round(h)); return c; }
 
 /* ---------- saved settings ---------- */
-const SAVE_IDS=["proto","dark","bright","flip","delay","facing","shots","cd","t1","t2","t3","saveColour","beep","printOn","wave","waveSens","autoSave","zoom","bdMode","bdSeed","bdEvery","bdGuest","bdFade"];
+const SAVE_IDS=["proto","dark","bright","flip","delay","facing","shots","cd","t1","t2","t3","saveColour","beep","printOn","wave","waveSens","autoSave","zoom","bdMode","bdSeed","bdEvery","bdGuest","bdFade","saveStrips"];
 try{ const s=JSON.parse(localStorage.getItem(K.settings)||"{}"); for(const k of SAVE_IDS) if(s[k]!=null) $(k).value=s[k]; }catch(e){}
 for(const k of SAVE_IDS){ const el=$(k); if(el.tagName==="SELECT" && el.selectedIndex<0) el.selectedIndex=0; }
 // v2: random backdrops now change for every photo by default (earlier saves stored "each strip")
@@ -650,17 +657,19 @@ function cover(ctx,src,sw,sh,dx,dy,dw,dh){
   const r=Math.max(dw/sw,dh/sh), w=dw/r, h=dh/r, sx=(sw-w)/2, sy=(sh-h)/2;
   ctx.drawImage(src,sx,sy,w,h,dx,dy,dw,dh);
 }
-function buildStrip(photos){
+// colour:true skips the thermal look; scale draws the same layout at a higher resolution
+function buildStrip(photos, opts){
+  const colour=!!(opts&&opts.colour), sc=(opts&&opts.scale)||1;
   const B=6, GAP=12, HEAD=122, FOOT=58, M=14, BW=W-2*M;
   // each photo keeps its own shape: portrait shots print tall, landscape shots print wide
   const hs = photos.map(p=>Math.round(BW*Math.min(1.5, Math.max(0.5, p.height/p.width))));
   const tops=[]; let y=HEAD; for(const ph of hs){ tops.push(y); y+=ph+GAP; }
   const h = y - GAP + FOOT;
-  const cv=mkCanvas(W,h);
-  const ctx=cv.getContext("2d");
+  const cv=mkCanvas(W*sc,h*sc);
+  const ctx=cv.getContext("2d"); ctx.scale(sc,sc); ctx.imageSmoothingQuality="high";
   ctx.fillStyle="#fff"; ctx.fillRect(0,0,W,h);
   photos.forEach((p,i)=>cover(ctx,p,p.width,p.height,M,tops[i],BW,hs[i]));
-  ditherCanvas(cv);
+  if(!colour) ditherCanvas(cv);
   // crisp text and art drawn after dithering
   ctx.fillStyle="#000"; ctx.strokeStyle="#000"; ctx.textAlign="center";
   fitFont(ctx,$("t1").value,W-2*74,"700",46,TITLE_FONT); ctx.fillText($("t1").value, W/2, 62);
@@ -700,9 +709,9 @@ async function allPhotos(){ const d=await db(); return new Promise((res,rej)=>{ 
 async function refreshCount(){
   try{
     const ph=await allPhotos(), unsaved=ph.filter(p=>!p.saved).length;
-    $("phCount").textContent = ph.length ? ph.length+" photo"+(ph.length===1?"":"s")+" kept here, "+unsaved+" not yet saved to the phone" : "No photos kept yet";
+    $("phCount").textContent = ph.length ? ph.length+" file"+(ph.length===1?"":"s")+" (photos and strips) kept here, "+unsaved+" not yet saved to the phone" : "No photos kept yet";
     $("phCount").className = "status "+(unsaved?"warn":"ok");
-    $("btnSaveNew").textContent = unsaved ? "Save "+unsaved+" new photo"+(unsaved===1?"":"s")+" to phone" : "Save new photos to phone";
+    $("btnSaveNew").textContent = unsaved ? "Save "+unsaved+" new file"+(unsaved===1?"":"s")+" to phone" : "Save new photos to phone";
   }catch(e){ $("phCount").textContent="Photo storage unavailable: "+e.message; $("phCount").className="status bad"; }
 }
 function downloadBlob(b, name){
@@ -755,17 +764,33 @@ setInterval(autoTick, 20000);
 $("autoSave").addEventListener("change", ()=>{ lastAuto=Date.now(); try{ localStorage.setItem(K.autoSave, String(lastAuto)); }catch(e){} autoInfo(); });
 autoInfo();
 
+const utcStamp = ()=>new Date().toISOString().replace(/[:.]/g,"-").slice(0,19);
+// Keep a file in the page (saved to the phone later), or download it straight away
+function keepCanvas(c, name, type, download){
+  c.toBlob(async b=>{
+    if(!b) return;
+    if(download){ downloadBlob(b,name); return; }
+    try{ await tx("readwrite", st=>st.add({name, blob:b, saved:false, t:Date.now()})); }
+    catch(e){ log("Couldn't keep "+name+" ("+e.message+"), downloading instead"); downloadBlob(b,name); }
+    refreshCount();
+  }, type, 0.92);
+}
 function savePhoto(c){
   const mode=$("saveColour").value;
   if(mode==="off") return;
-  c.toBlob(async b=>{
-    if(!b) return;
-    const stamp=new Date().toISOString().replace(/[:.]/g,"-").slice(0,19), name="xmas-booth-"+stamp+"-"+(++saveCount)+".jpg";
-    if(mode==="each"){ downloadBlob(b,name); return; }
-    try{ await tx("readwrite", st=>st.add({name, blob:b, saved:false, t:Date.now()})); }
-    catch(e){ log("Couldn't keep photo ("+e.message+"), downloading instead"); downloadBlob(b,name); }
-    refreshCount();
-  },"image/jpeg",0.92);
+  keepCanvas(c, "xmas-booth-"+utcStamp()+"-"+(++saveCount)+".jpg", "image/jpeg", mode==="each");
+}
+// Strips: colour at 4x (like the recreated Halloween strips) and the exact print, enlarged 4x with sharp pixels
+function saveStrip(colourPhotos, printCanvas){
+  const mode=$("saveStrips").value;
+  if(mode==="off") return;
+  const base="xmas-strip-"+utcStamp()+"-"+(++saveCount), dl=$("saveColour").value==="each";
+  try{ keepCanvas(buildStrip(colourPhotos,{colour:true, scale:4}), base+"-colour.jpg", "image/jpeg", dl); }catch(e){ log("Colour strip failed: "+e.message); }
+  if(mode==="both" && printCanvas){
+    const big=mkCanvas(printCanvas.width*4,printCanvas.height*4), bc=big.getContext("2d");
+    bc.imageSmoothingEnabled=false; bc.drawImage(printCanvas,0,0,big.width,big.height);
+    keepCanvas(big, base+"-print.png", "image/png", dl);
+  }
 }
 
 /* =====================================================================
@@ -1371,7 +1396,7 @@ async function runSession(){
   unlockAudio(); keepAwake();
   if(busy || $("booth").hidden) return;
   busy=true; $("sheet").hidden=true;
-  const n=+$("shots").value, cd=+$("cd").value, prints=[];
+  const n=+$("shots").value, cd=+$("cd").value, prints=[], colours=[];
   const everyPhoto = $("bdEvery").value==="photo";
   const perPhoto = everyPhoto && $("bdMode").value==="random" && !guestPick, guestPerPhoto = everyPhoto && !!(guestPick && guestPick.surprise);
   try{
@@ -1387,18 +1412,20 @@ async function runSession(){
       const bd=activeBd(), raw=grab();
       const f=$("flash"); f.classList.add("on"); await sleep(60); f.classList.remove("on");
       const shot=await finishShot(raw, bd);
-      prints.push(shot.print); savePhoto(shot.colour);
+      prints.push(shot.print); colours.push(shot.colour); savePhoto(shot.colour);
       await sleep(150);
     }
     $("shotInfo").textContent="";
+    await fontsReady();
+    const strip=buildStrip(prints);
     if($("printOn").value==="1"){
       $("prompt").textContent = (printing||queue.length) ? "Your strip is in the print queue!" : "Printing your strip!";
-      await fontsReady();
-      enqueuePrint(buildStrip(prints));
+      enqueuePrint(strip);
     } else {
       $("prompt").textContent = "Got it!";
       log("Printing is off: photos saved, no strip printed");
     }
+    saveStrip(colours, strip);
     await sleep(2500); // let people read the message, then ready for the next group
   }finally{
     busy=false; waveCooldownUntil=Date.now()+4000;
