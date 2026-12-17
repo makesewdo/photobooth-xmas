@@ -126,6 +126,12 @@ details summary{cursor:pointer;color:var(--muted)}
         <label>Packet delay (ms)
           <input id="delay" type="number" min="5" max="80" value="20">
         </label>
+        <label>Max black per line <span id="capVal"></span>
+          <input id="inkCap" type="range" min="30" max="100" step="5" value="50">
+        </label>
+      </div>
+      <p class="hint">A line that's almost all black draws more power than small printers can give, and they stop mid-strip. Lines heavier than this are thinned out evenly. Lower it if strips stop partway; 100 turns it off.</p>
+      <div class="row">
       </div>
     </details>
   </div>
@@ -311,7 +317,7 @@ function setStatus(msg, cls){ const el=$("pStatus"); el.textContent=msg; el.clas
 function mkCanvas(w,h){ const c=document.createElement("canvas"); c.width=Math.max(1,Math.round(w)); c.height=Math.max(1,Math.round(h)); return c; }
 
 /* ---------- saved settings ---------- */
-const SAVE_IDS=["proto","dark","bright","flip","delay","facing","shots","cd","t1","t2","t3","saveColour","beep","printOn","wave","waveSens","autoSave","zoom","bdMode","bdSeed","bdEvery","bdGuest","bdFade","saveStrips"];
+const SAVE_IDS=["proto","dark","bright","flip","delay","facing","shots","cd","t1","t2","t3","saveColour","beep","printOn","wave","waveSens","autoSave","zoom","bdMode","bdSeed","bdEvery","bdGuest","bdFade","saveStrips","inkCap"];
 try{ const s=JSON.parse(localStorage.getItem(K.settings)||"{}"); for(const k of SAVE_IDS) if(s[k]!=null) $(k).value=s[k]; }catch(e){}
 for(const k of SAVE_IDS){ const el=$(k); if(el.tagName==="SELECT" && el.selectedIndex<0) el.selectedIndex=0; }
 // v2: random backdrops now change for every photo by default (earlier saves stored "each strip")
@@ -324,8 +330,8 @@ try{ const v=localStorage.getItem(K.settings+"V");
 function saveSettings(){ try{ const s={}; for(const k of SAVE_IDS) s[k]=$(k).value; localStorage.setItem(K.settings,JSON.stringify(s)); }catch(e){} }
 for(const k of SAVE_IDS) $(k).addEventListener("change", saveSettings);
 saveSettings();
-const showVals=()=>{ $("darkVal").textContent=$("dark").value; $("brightVal").textContent=$("bright").value; $("fadeVal").textContent=$("bdFade").value+"%"; };
-for(const k of ["dark","bright","bdFade"]) $(k).addEventListener("input",showVals);
+const showVals=()=>{ $("capVal").textContent=$("inkCap").value+"%"; $("darkVal").textContent=$("dark").value; $("brightVal").textContent=$("bright").value; $("fadeVal").textContent=$("bdFade").value+"%"; };
+for(const k of ["dark","bright","bdFade","inkCap"]) $(k).addEventListener("input",showVals);
 showVals();
 
 /* ---------- protocol helpers ---------- */
@@ -592,6 +598,7 @@ async function printCanvas(cv){
 function toRows(cv){
   const h=cv.height, ctx=cv.getContext("2d"), d=ctx.getImageData(0,0,W,h).data;
   const flip=$("flip").value==="1";
+  const cap=Math.round(W*Math.min(100,Math.max(30,+$("inkCap").value||50))/100); let thinned=0;
   const rows=[];
   for(let y=0;y<h;y++){
     const sy = flip ? h-1-y : y, row=new Uint8Array(BPR);
@@ -599,8 +606,17 @@ function toRows(cv){
       const sx = flip ? W-1-x : x;
       if(d[(sy*W+sx)*4] < 128) row[x>>3] |= 1<<(x&7);   // LSB-first, 1 = black
     }
+    // Cap the black in one line: dense lines brown the printer out mid-strip
+    let n=0; for(let i=0;i<BPR;i++){ let b=row[i]; while(b){ n+=b&1; b>>=1; } }
+    if(n>cap){
+      const keep=cap/n; let acc=(y*0.6180339)%1; thinned++;
+      for(let x=0;x<W;x++){
+        if(row[x>>3] & (1<<(x&7))){ acc+=keep; if(acc>=1) acc-=1; else row[x>>3] &= ~(1<<(x&7)); }
+      }
+    }
     rows.push(row);
   }
+  if(thinned) log("Thinned "+thinned+" heavy line(s) to "+$("inkCap").value+"% black so the printer keeps going");
   return rows;
 }
 function ditherCanvas(cv){
