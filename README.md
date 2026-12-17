@@ -4,7 +4,7 @@ A phone-based party photo booth for "Merry Christmas from the EI team". It print
 
 - Booth: https://makesewdo.github.io/photobooth-xmas/ (Chrome on the OnePlus 8T)
 - Phone remote: https://makesewdo.github.io/photobooth-xmas/remote.html (Safari on the iPhone SE)
-- Wall of fame: https://makesewdo.github.io/photobooth-xmas/wall.html (any browser on a big screen)
+- Photo wall: https://makesewdo.github.io/photobooth-xmas/wall.html (any browser on a big screen)
 
 ## What's new compared with the Halloween booth
 
@@ -19,11 +19,15 @@ A phone-based party photo booth for "Merry Christmas from the EI team". It print
 
 Everything else (printer protocols, print queue with timeouts and resume, IndexedDB photo store and auto-save, wake lock, hold-to-exit, wave-to-start) is carried over from the Halloween booth.
 
-## Wall of fame (wall.html)
+## Photo wall (wall.html)
 
-A cork board for a TV or projector. It connects to the booth with the same 4-digit code as the phone remote. Each new colour strip appears big in the middle ("Just taken!") for a few seconds, then gets pinned or taped to the board at a random angle. The board rearranges itself to fit everything.
+A snowy night scene for a TV or projector, headed with the strip's own text ("Merry Christmas / FROM THE EI TEAM"). It connects to the booth with the same 4-digit code as the phone remote. Each new colour strip appears big in the middle ("Just taken!") for a few seconds, then hangs from a row of twine on a wooden peg, at a slight angle. The rows rearrange themselves to fit everything.
 
 - The booth sends strips at 640 px wide. A wall that connects late, or reconnects, is sent every kept strip it doesn't have yet.
-- The wall keeps its own copy of the strips in its browser, so a reload keeps the board. **Clear the wall…** starts afresh.
-- **Show** limits the board to the latest 40, 24 or 12 strips if it gets crowded.
+- The wall keeps its own copy of the strips in its browser, so a reload keeps them. **Clear the wall…** starts afresh.
+- **Show** limits the wall to the latest 40, 24 or 12 strips if it gets crowded.
 - The controls and cursor hide after 5 seconds without mouse movement, and the screen is kept awake.
+
+## Lettering
+
+Playfair Display (italic) for headings, Montserrat for everything else, from Google Fonts.

@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Christmas Photo Booth</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@400;700&family=Rubik:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,600;1,700&family=Montserrat:wght@400;500;600;700;800&display=swap">
 <style>
 /* Layout: setup screen (stacked panels) → full-screen booth (live camera with a virtual backdrop + countdown overlay). Single dark look by choice. */
 :root{
   --night:#0b1611; --panel:#13241b; --line:#29443a; --text:#f2fbf5; --muted:#a9c3b4;
   --red:#e8414b; --gold:#f4c542; --green:#5cd08d;
-  --display:"Mountains of Christmas","Rubik",system-ui,sans-serif; --body:"Rubik",system-ui,-apple-system,sans-serif;
+  --display:"Playfair Display",Georgia,serif; --body:"Montserrat",system-ui,-apple-system,sans-serif;
   color-scheme:dark;
 }
 *{box-sizing:border-box}
@@ -21,7 +21,7 @@ html:has(body.booth-on){overscroll-behavior:none}
 body{background:var(--night);color:var(--text);font:16px/1.45 var(--body);
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 [hidden]{display:none!important}
-h1{font-family:var(--display);font-weight:700;font-size:clamp(2.4rem,10vw,3.8rem);color:var(--gold);margin:.35em 0 .05em;line-height:1.05;text-wrap:balance}
+h1{font-family:var(--display);font-weight:700;font-style:italic;font-size:clamp(2.4rem,10vw,3.8rem);color:var(--gold);margin:.35em 0 .05em;line-height:1.05;text-wrap:balance}
 .sub{color:var(--muted);margin:0 0 1.2em}
 #setup{max-width:560px;margin:0 auto;padding-block:16px 48px;display:flex;flex-direction:column;gap:14px}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px}
@@ -58,7 +58,7 @@ details summary{cursor:pointer;color:var(--muted)}
 #overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:12px;
   padding:env(safe-area-inset-top,0px) max(16px,env(safe-area-inset-right,0px)) env(safe-area-inset-bottom,0px) max(16px,env(safe-area-inset-left,0px));pointer-events:none}
 #count{font:700 min(45vw,45vh)/1 var(--display);color:var(--gold);text-shadow:0 0 30px #000,0 0 6px #000}
-#prompt{font:700 clamp(2.2rem,9vw,4.4rem)/1.05 var(--display);color:#fff;text-shadow:0 2px 12px #000;max-width:18ch}
+#prompt{font:italic 700 clamp(2rem,8vw,4rem)/1.1 var(--display);color:#fff;text-shadow:0 2px 12px #000;max-width:18ch}
 #shotInfo{font:800 1.2rem var(--body);color:#fff;text-shadow:0 1px 6px #000}
 #bdChip{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);font:600 .85rem var(--body);color:#fff;background:#0008;border-radius:999px;padding:6px 12px;white-space:nowrap;pointer-events:none}
 #waveZone{position:absolute;border:3px dashed var(--green);border-radius:12px;pointer-events:none;display:flex;align-items:flex-end;justify-content:center;
@@ -73,7 +73,7 @@ details summary{cursor:pointer;color:var(--muted)}
 #pChip{font-size:.85rem;color:#fff;text-shadow:0 1px 4px #000}
 #sheet{position:absolute;inset:0;background:#000b;display:flex;align-items:flex-end;justify-content:center;z-index:3}
 #sheetBox{width:100%;max-width:640px;max-height:85%;overflow:auto;background:var(--panel);border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:12px}
-#sheetBox h2{margin:0;font:700 2rem/1.1 var(--display);color:var(--gold);text-align:center}
+#sheetBox h2{margin:0;font:italic 700 2rem/1.1 var(--display);color:var(--gold);text-align:center}
 #sheetBox .tiles{grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}
 #sheetBox .tile{font-size:.85rem}
 @media (prefers-reduced-motion:reduce){#flash{transition:none}}
@@ -249,8 +249,8 @@ details summary{cursor:pointer;color:var(--muted)}
   </div>
 
   <div class="panel">
-    <h2>7 · Wall of fame screen</h2>
-    <p>Show every strip on a big screen as it's taken, pinned up like a notice board. On the screen's computer, open <b>makesewdo.github.io/photobooth-xmas/wall.html</b> in a browser and type the same code as the phone remote. It catches up on strips already taken.</p>
+    <h2>7 · Photo wall screen</h2>
+    <p>Show every strip on a big screen as it's taken, hung up on a snowy Christmas scene. On the screen's computer, open <b>makesewdo.github.io/photobooth-xmas/wall.html</b> in a browser and type the same code as the phone remote. It catches up on strips already taken.</p>
     <div id="wallStatus" class="status warn">No wall screen connected</div>
   </div>
 
@@ -655,9 +655,9 @@ function fitFont(c,text,maxW,weight,size,family){
 }
 
 /* ---------- strip layout ---------- */
-const TITLE_FONT="'Mountains of Christmas', Rubik, sans-serif";
+const TITLE_FONT="'Playfair Display', Georgia, serif", SANS="Montserrat, Arial, sans-serif";
 async function fontsReady(){
-  try{ await Promise.all([document.fonts.load("700 44px 'Mountains of Christmas'"), document.fonts.load("600 20px Rubik")]); }catch(e){}
+  try{ await Promise.all([document.fonts.load("italic 700 44px 'Playfair Display'"), document.fonts.load("italic 600 20px 'Playfair Display'"), document.fonts.load("600 16px Montserrat")]); }catch(e){}
 }
 function cover(ctx,src,sw,sh,dx,dy,dw,dh){
   const r=Math.max(dw/sw,dh/sh), w=dw/r, h=dh/r, sx=(sw-w)/2, sy=(sh-h)/2;
@@ -678,8 +678,10 @@ function buildStrip(photos, opts){
   if(!colour) ditherCanvas(cv);
   // crisp text and art drawn after dithering
   ctx.fillStyle="#000"; ctx.strokeStyle="#000"; ctx.textAlign="center";
-  fitFont(ctx,$("t1").value,W-2*74,"700",46,TITLE_FONT); ctx.fillText($("t1").value, W/2, 62);
-  fitFont(ctx,$("t2").value,W-2*60,"600",20,"Rubik, sans-serif"); ctx.fillText($("t2").value, W/2, 96);
+  fitFont(ctx,$("t1").value,W-2*76,"italic 700",40,TITLE_FONT); ctx.fillText($("t1").value, W/2, 62);
+  // second line in spaced capitals
+  const t2=$("t2").value.toUpperCase(); ctx.letterSpacing="3px";
+  fitFont(ctx,t2,W-2*66,"600",15,SANS); ctx.fillText(t2, W/2+1.5, 94); ctx.letterSpacing="0px";
   iconTree(ctx,44,60,1.05); iconGift(ctx,W-44,66,1.0);
   iconSnowflake(ctx,96,24,8); iconSnowflake(ctx,W-96,24,8); iconStar(ctx,W/2,20,7);
   iconSnowflake(ctx,22,104,5,1.4); iconSnowflake(ctx,W-22,104,5,1.4);
@@ -689,7 +691,7 @@ function buildStrip(photos, opts){
     iconHolly(ctx,M+BW-6,t+ph-6,.95,Math.PI+.15);
   });
   const fy=h-FOOT+36, t3=$("t3").value;
-  fitFont(ctx,t3,W-2*70,"600",18,"Rubik, sans-serif"); ctx.fillText(t3, W/2, fy);
+  fitFont(ctx,t3,W-2*70,"italic 600",21,TITLE_FONT); ctx.fillText(t3, W/2, fy);
   const tw=Math.min(W-2*70, ctx.measureText(t3).width);
   iconStar(ctx,W/2-tw/2-18,fy-6,9); iconStar(ctx,W/2+tw/2+18,fy-6,9);
   candyBorder(ctx,W,h,B);
@@ -1453,8 +1455,8 @@ $("btnTest").onclick = async ()=>{
   ctx.fillStyle=grd; ctx.fillRect(12,150,W-24,90);
   ditherCanvas(cv);
   ctx.fillStyle="#000"; ctx.textAlign="center";
-  ctx.font="800 26px Rubik, sans-serif"; ctx.fillText("▲ TOP OF STRIP ▲", W/2, 40);
-  ctx.font="18px Rubik, sans-serif"; ctx.fillText("Booth test · "+kindName(P.kind)+" · darkness "+$("dark").value, W/2, 80);
+  ctx.font="700 24px "+SANS; ctx.fillText("▲ TOP OF STRIP ▲", W/2, 40);
+  ctx.font="500 16px "+SANS; ctx.fillText("Booth test · "+kindName(P.kind)+" · darkness "+$("dark").value, W/2, 80);
   ctx.fillText("Gradient should run black → white:", W/2, 130);
   ctx.strokeRect(12,260,W-24,40); ctx.fillText("Box edges should be sharp", W/2, 287);
   iconTree(ctx,W/2-70,370,1.3); iconHolly(ctx,W/2,370,1.3,0); iconGift(ctx,W/2+70,372,1.2);
@@ -1570,7 +1572,7 @@ function updateRChip(){
   $("wallStatus").textContent = w ? (w===1?"1 wall screen connected ✓":w+" wall screens connected ✓") : "No wall screen connected";
   $("wallStatus").className = "status "+(w?"ok":"warn");
 }
-/* ---------- wall of fame screens ---------- */
+/* ---------- photo wall screens ---------- */
 const WALL_W=640; // strips are sent at this width: sharp on a TV, quick to send
 function wallConns(){ return [...R.conns].filter(c=>c.open && c.isWall); }
 async function canvasToWallBytes(src){
@@ -1627,7 +1629,7 @@ function startRemote(fresh){
       conn.send({type:"state", state:boothState()});
     });
     conn.on("data", d=>{
-      if(d && d.type==="wall"){ conn.isWall=true; log("Wall of fame connected"); if(![...R.conns].some(c=>c.open&&!c.isWall)) rSet("Ready: waiting for the remote phone","ok"); wallWelcome(conn, d.have||[]); return; }
+      if(d && d.type==="wall"){ conn.isWall=true; log("Photo wall connected"); if(![...R.conns].some(c=>c.open&&!c.isWall)) rSet("Ready: waiting for the remote phone","ok"); wallWelcome(conn, d.have||[]); return; }
       if(!d || d.type!=="shoot") return;
       const st=boothState();
       log("Phone remote press ("+st+")");

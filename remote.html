@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Christmas Booth Remote</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@700&family=Rubik:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,600;1,700&family=Montserrat:wght@400;500;600;700;800&display=swap">
 <style>
 /* Layout: one screen. Code entry, then a giant red bauble button filling the middle. Single dark look by choice. */
 :root{
   --night:#0b1611; --panel:#13241b; --line:#29443a; --text:#f2fbf5; --muted:#a9c3b4;
   --red:#e8414b; --redDeep:#a3141e; --gold:#f4c542; --green:#5cd08d;
-  --display:"Mountains of Christmas","Rubik",system-ui,sans-serif; --body:"Rubik",system-ui,-apple-system,sans-serif;
+  --display:"Playfair Display",Georgia,serif; --body:"Montserrat",system-ui,-apple-system,sans-serif;
   color-scheme:dark;
 }
 *{box-sizing:border-box}
@@ -20,7 +20,7 @@ body{background:radial-gradient(circle at 50% 40%,#16301f,var(--night) 70%);colo
   padding:env(safe-area-inset-top,0px) max(16px,env(safe-area-inset-right,0px)) env(safe-area-inset-bottom,0px) max(16px,env(safe-area-inset-left,0px));
   display:flex;flex-direction:column;align-items:center;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
-h1{font-family:var(--display);font-weight:700;color:var(--gold);font-size:2.8rem;line-height:1.05;margin:.5em 0 .1em}
+h1{font-family:var(--display);font-weight:700;font-style:italic;color:var(--gold);font-size:2.8rem;line-height:1.05;margin:.5em 0 .1em}
 #setup{width:100%;max-width:420px;display:flex;flex-direction:column;gap:14px;padding-block:8px}
 #setup p{margin:0;color:var(--muted)}
 label{display:flex;flex-direction:column;gap:6px;color:var(--muted);font-size:.95rem}
@@ -32,7 +32,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-o
 /* the bauble: gold cap and hanging loop drawn with pseudo-elements */
 #shoot{position:relative;width:min(70vw,42vh,330px);height:min(70vw,42vh,330px);border-radius:50%;padding:0;margin-top:40px;
   background:radial-gradient(circle at 34% 30%,#fff 0 4%,#ff8a92 10%,var(--red) 42%,var(--redDeep) 100%);
-  box-shadow:0 10px 0 #5e0a10,0 18px 40px #000a;color:#fff;font:700 clamp(2.4rem,12vw,3.8rem)/1 var(--display);text-shadow:0 2px 6px #5e0a10;
+  box-shadow:0 10px 0 #5e0a10,0 18px 40px #000a;color:#fff;font:italic 700 clamp(2.2rem,11vw,3.4rem)/1.05 var(--display);text-shadow:0 2px 6px #5e0a10;
   display:flex;align-items:center;justify-content:center;text-align:center;transition:transform .08s,box-shadow .08s,filter .2s}
 #shoot::before{content:"";position:absolute;left:50%;top:-26px;width:26%;height:30px;transform:translateX(-50%);border-radius:6px 6px 3px 3px;
   background:linear-gradient(90deg,#9c7a1e,#f4d36b 45%,#b8902a)}
@@ -63,7 +63,7 @@ footer{padding-block:8px 12px}
 <section id="main" hidden>
   <div style="text-align:center;display:flex;flex-direction:column;gap:2px">
     <div style="font:800 .95rem var(--body);letter-spacing:.25em;color:var(--muted)">PHOTO BOOTH REMOTE</div>
-    <div style="font:700 2.4rem/1 var(--display);color:var(--gold)">Press the bauble!</div>
+    <div style="font:italic 700 2.2rem/1.1 var(--display);color:var(--gold)">Press the bauble!</div>
   </div>
   <div id="conn"><span id="dot"></span><span id="connText">Connecting…</span></div>
   <button id="shoot" disabled>Take<br>photo!</button>

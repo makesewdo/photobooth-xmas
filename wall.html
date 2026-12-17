@@ -3,48 +3,41 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Wall of Fame · Christmas Photo Booth</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@700&family=Rubik:wght@400;600;800&display=swap">
+<title>Photo wall · Christmas Photo Booth</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,600;1,700&family=Montserrat:wght@400;500;600;700;800&display=swap">
 <style>
-/* Layout: one full-screen cork board. Header banner + fairy lights on top, strips pinned below. Controls float bottom-left and hide when idle. */
+/* Layout: one full-screen snowy night. Heading + warm lights on top, strips hanging from twine rows on wooden pegs. Controls float bottom-left and hide when idle. */
 :root{
   --text:#f2fbf5; --muted:#a9c3b4; --panel:#13241b; --line:#29443a; --red:#e8414b; --gold:#f4c542; --green:#5cd08d;
-  --display:"Mountains of Christmas","Rubik",system-ui,sans-serif; --body:"Rubik",system-ui,sans-serif;
+  --display:"Playfair Display",Georgia,serif; --body:"Montserrat",system-ui,sans-serif;
 }
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;overflow:hidden;background:#3b2314;font:16px/1.4 var(--body)}
+html,body{margin:0;height:100%;overflow:hidden;background:#061024;font:16px/1.4 var(--body)}
 [hidden]{display:none!important}
 body.idle{cursor:none}
-#board{position:fixed;inset:0;border:clamp(10px,1.6vmin,22px) solid #5a3519;box-shadow:inset 0 0 40px rgba(0,0,0,.55);
-  background:
-    radial-gradient(circle at 30% 40%,rgba(255,235,200,.10) 0 1px,transparent 1.6px) 0 0/9px 9px,
-    radial-gradient(circle at 70% 20%,rgba(60,30,10,.22) 0 1.2px,transparent 2px) 0 0/7px 7px,
-    radial-gradient(circle at 50% 80%,rgba(60,30,10,.16) 0 1px,transparent 1.8px) 0 0/13px 13px,
-    radial-gradient(ellipse at 50% 45%,#c9945a,#a8733f 75%,#8d5d31)}
-#head{position:absolute;left:50%;top:clamp(14px,2.6vh,34px);transform:translateX(-50%) rotate(-1deg);z-index:2;text-align:center;
-  background:#fffaf0;padding:.25em 1.4em .35em;box-shadow:0 6px 16px rgba(0,0,0,.35);border-radius:2px}
-#head h1{margin:0;font:700 clamp(2rem,5.4vh,4.2rem)/1 var(--display);color:#b3121f;white-space:nowrap}
-#head p{margin:.1em 0 0;font:600 clamp(.9rem,2vh,1.4rem)/1.2 var(--body);color:#1e5a32;white-space:nowrap}
-#head::before,#head::after{content:"";position:absolute;top:-10px;width:70px;height:24px;background:rgba(255,248,220,.75);box-shadow:0 1px 3px rgba(0,0,0,.15)}
-#head::before{left:-20px;transform:rotate(-24deg)} #head::after{right:-20px;transform:rotate(22deg)}
-#lights{position:absolute;left:0;right:0;top:0;height:40px;z-index:3;pointer-events:none}
+#board{position:fixed;inset:0;overflow:hidden}
+#scene,#snow,#twine{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#head{position:absolute;left:50%;top:clamp(26px,4.2vh,52px);transform:translateX(-50%);z-index:2;text-align:center;white-space:nowrap}
+#head h1{margin:0;font:italic 700 clamp(2.4rem,7vh,5.6rem)/1 var(--display);color:#fff7e6;text-shadow:0 0 24px rgba(255,214,140,.45),0 3px 10px rgba(0,0,0,.5)}
+#head p{margin:.45em 0 0;font:600 clamp(.85rem,1.9vh,1.35rem)/1 var(--body);letter-spacing:.32em;text-transform:uppercase;color:#e9d7a8;padding-left:.32em}
+#lights{position:absolute;left:0;right:0;top:0;height:34px;z-index:3;pointer-events:none}
 #lights svg{width:100%;height:100%;overflow:visible}
-.bulb{animation:twinkle 2.4s ease-in-out infinite}
-@keyframes twinkle{0%,100%{opacity:1}50%{opacity:.45}}
+.bulb{animation:twinkle 3s ease-in-out infinite}
+@keyframes twinkle{0%,100%{opacity:1}50%{opacity:.5}}
 #strips{position:absolute;inset:0}
-.strip{position:absolute;left:0;top:0;transform-origin:50% 50%;will-change:transform;
-  transition:transform 1.4s cubic-bezier(.2,.8,.2,1),opacity .6s;filter:drop-shadow(0 6px 8px rgba(0,0,0,.35))}
+.strip{position:absolute;left:0;top:0;transform-origin:50% 0;will-change:transform;
+  transition:transform 1.4s cubic-bezier(.2,.8,.2,1),opacity .6s;filter:drop-shadow(0 8px 10px rgba(0,0,0,.45))}
 .strip img{display:block;width:100%;height:auto;user-select:none;-webkit-user-drag:none}
-.strip.pin::before{content:"";position:absolute;left:50%;top:-1.2%;width:9%;aspect-ratio:1;transform:translateX(-50%);border-radius:50%;z-index:1;
-  background:radial-gradient(circle at 35% 30%,#fff 0 12%,var(--pin) 32%,color-mix(in srgb,var(--pin) 55%,#000) 100%);box-shadow:0 3px 4px rgba(0,0,0,.45)}
-.strip.tape::before{content:"";position:absolute;left:50%;top:-2.2%;width:42%;height:4.2%;transform:translateX(-50%) rotate(var(--tr));z-index:1;
-  background:rgba(255,250,225,.72);box-shadow:0 1px 3px rgba(0,0,0,.18)}
-.strip.spot{z-index:50!important;filter:drop-shadow(0 22px 34px rgba(0,0,0,.6))}
-#justTaken{position:absolute;left:50%;bottom:1.2vh;transform:translateX(-50%);z-index:60;font:700 clamp(2rem,6vh,4.5rem)/1 var(--display);color:#fff;
-  text-shadow:0 3px 12px #000;opacity:0;transition:opacity .5s;pointer-events:none;white-space:nowrap}
+/* little wooden peg holding the strip on the twine */
+.strip::before{content:"";position:absolute;left:50%;top:-3.2%;width:7%;height:6.4%;transform:translateX(-50%);z-index:1;border-radius:2px;
+  background:linear-gradient(90deg,#a87b4f,#d9b287 45%,#b88a5c 55%,#8f6640);box-shadow:0 2px 3px rgba(0,0,0,.4)}
+.strip.spot{z-index:50!important;filter:drop-shadow(0 24px 36px rgba(0,0,0,.65))}
+.strip.spot::before{opacity:0}
+#justTaken{position:absolute;left:50%;bottom:1.4vh;transform:translateX(-50%);z-index:60;font:italic 700 clamp(1.8rem,5.4vh,4rem)/1 var(--display);color:#fff7e6;
+  text-shadow:0 0 18px rgba(255,214,140,.5),0 3px 12px #000;opacity:0;transition:opacity .5s;pointer-events:none;white-space:nowrap}
 #justTaken.on{opacity:1}
-#empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;font:700 clamp(1.8rem,5vh,3.6rem)/1.2 var(--display);color:#fffaf0;text-shadow:0 2px 10px rgba(0,0,0,.5);padding:0 10vw}
-#count{position:absolute;right:clamp(14px,2vw,30px);bottom:clamp(10px,1.6vh,22px);z-index:4;font:600 clamp(.85rem,1.6vh,1.1rem) var(--body);color:#fffaf0;background:rgba(0,0,0,.35);padding:4px 10px;border-radius:999px}
+#empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;font:italic 600 clamp(1.6rem,4.4vh,3.2rem)/1.3 var(--display);color:#fff7e6;text-shadow:0 2px 10px rgba(0,0,0,.6);padding:0 12vw}
+#count{position:absolute;right:clamp(14px,2vw,30px);bottom:clamp(10px,1.6vh,22px);z-index:4;font:600 clamp(.8rem,1.5vh,1rem) var(--body);letter-spacing:.06em;color:#fff7e6;background:rgba(0,0,0,.3);padding:4px 12px;border-radius:999px}
 
 /* Controls */
 #controls{position:fixed;left:clamp(14px,2vw,30px);bottom:clamp(14px,2vw,30px);z-index:100;width:min(380px,calc(100vw - 28px));background:var(--panel);color:var(--text);
@@ -65,8 +58,11 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-o
 </head>
 <body>
 <div id="board">
+  <canvas id="scene"></canvas>
+  <canvas id="snow"></canvas>
   <div id="lights"></div>
-  <div id="head"><h1>Wall of Fame</h1><p id="sub">Merry Christmas from the EI team</p></div>
+  <div id="head"><h1 id="title">Merry Christmas</h1><p id="sub">from the EI team</p></div>
+  <svg id="twine"></svg>
   <div id="strips"></div>
   <div id="empty">Photo strips will appear here as they're taken. Go and strike a pose!</div>
   <div id="justTaken">Just taken!</div>
@@ -74,7 +70,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-o
 </div>
 
 <div id="controls">
-  <h2>Wall of Fame</h2>
+  <h2>Photo wall</h2>
   <p>Type the 4-digit code from the booth phone (setup screen, <b>Phone remote</b>).</p>
   <div class="row">
     <input id="code" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000">
@@ -116,8 +112,8 @@ async function dbClear(){ const d=await db(); return new Promise((res,rej)=>{ co
 
 /* ---------- fairy lights along the top ---------- */
 (function lights(){
-  const cols=["#ff5a5a","#ffcf6b","#7dff9a","#6bc5ff","#ff96dc","#ffffff"], n=28;
-  let svg='<svg viewBox="0 0 1000 40" preserveAspectRatio="none"><path d="M0,6 '+Array.from({length:n},(_,i)=>{ const x=(i+.5)*1000/n; return "Q"+(x-1000/n/2)+",22 "+x+",8"; }).join(" ")+' T1000,6" fill="none" stroke="#1b1b1b" stroke-width="1.5" vector-effect="non-scaling-stroke"/>';
+  const cols=["#ffe2a8","#fff4dc","#ffd27a"], n=34;
+  let svg='<svg viewBox="0 0 1000 40" preserveAspectRatio="none"><path d="M0,6 '+Array.from({length:n},(_,i)=>{ const x=(i+.5)*1000/n; return "Q"+(x-1000/n/2)+",22 "+x+",8"; }).join(" ")+' T1000,6" fill="none" stroke="#2a2a2a" stroke-width="1.5" vector-effect="non-scaling-stroke"/>';
   for(let i=0;i<n;i++){ const x=(i+.5)*1000/n, c=cols[i%cols.length];
     svg+='<g class="bulb" style="animation-delay:'+(-(i*0.37)%2.4).toFixed(2)+'s"><ellipse cx="'+x+'" cy="20" rx="9" ry="9" fill="'+c+'" opacity=".35"/><ellipse cx="'+x+'" cy="19" rx="3.2" ry="6" fill="'+c+'"/></g>'; }
   $("lights").innerHTML=svg+'</svg>';
@@ -130,8 +126,8 @@ function hash(s){ let h=2166136261; for(let i=0;i<s.length;i++){ h^=s.charCodeAt
 function rand(seed){ let a=seed; return ()=>{ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return((t^t>>>14)>>>0)/4294967296; }; }
 function area(){
   const b=$("board"), bw=b.clientWidth, bh=b.clientHeight, head=$("head");
-  const top=head.offsetTop+head.offsetHeight+bh*.025;
-  return { x:bw*.025, y:top, w:bw*.95, h:bh-top-bh*.035, bw, bh };
+  const top=head.offsetTop+head.offsetHeight+bh*.04;
+  return { x:bw*.02, y:top, w:bw*.96, h:bh-top-bh*.03, bw, bh };
 }
 function layout(){
   const total=items.length, max=+$("show").value||0;
@@ -140,31 +136,38 @@ function layout(){
   // older strips beyond the limit come off the board (they stay saved)
   const shown=max ? items.slice(-max) : items;
   for(const it of items) it.el.hidden = !shown.includes(it);
-  if(!total) return;
+  if(!total){ drawTwine([]); return; }
   layoutItems(shown);
 }
 function layoutItems(items){
-  const n=items.length;
-  const A=area(), aspect=items.reduce((s,i)=>s+i.aspect,0)/n; // strip height ÷ width
-  // pick the column count that makes strips biggest; strips may overlap their neighbours a little, like a real board
-  const overlap=n>6?1.22:1.08;
+  const n=items.length, A=area(), aspect=items.reduce((s,i)=>s+i.aspect,0)/n; // strip height ÷ width
+  // strips hang in rows from twine; neighbours may overlap a little sideways, rows don't overlap
+  const side=n>6?1.15:1.04;
   let best=null;
   for(let c=1;c<=n;c++){
     const rows=Math.ceil(n/c), cw=A.w/c, ch=A.h/rows;
-    const sw=Math.min(cw*.92*overlap, ch*.92*overlap/aspect, A.h*.92/aspect, A.w*.3);
+    const sw=Math.min(cw*.92*side, (ch-A.h*.03)*.94/aspect, A.w*.3);
     if(!best || sw>best.sw) best={c,rows,cw,ch,sw};
   }
-  const {c,rows,cw,ch,sw}=best;
-  items.forEach((it,i)=>{
-    const r=Math.floor(i/c), col=i%c, inRow=Math.min(c, n-r*c);
-    const rowOff=(c-inRow)*cw/2;                       // centre a part-filled last row
-    const cx=A.x+rowOff+cw*(col+.5)+it.jx*cw*.16;
-    const cy=A.y+ch*(r+.5)+it.jy*ch*.12;
-    const h=sw*it.aspect;
-    it.slot=`translate(${(cx-sw/2).toFixed(1)}px,${(cy-h/2).toFixed(1)}px) rotate(${it.rot.toFixed(1)}deg)`;
-    it.el.style.width=sw+"px"; it.el.style.zIndex=String(i+1);
-    if(!it.spot) it.el.style.transform=it.slot;
-  });
+  const {c,rows,cw,ch,sw}=best, lines=[];
+  for(let r=0;r<rows;r++){
+    const y0=A.y+ch*r+A.h*.012, sag=Math.min(ch*.05, 26), inRow=Math.min(c, n-r*c);
+    lines.push({y0,sag});
+    for(let k=0;k<inRow;k++){
+      const it=items[r*c+k], rowOff=(c-inRow)*cw/2;
+      const cx=A.x+rowOff+cw*(k+.5)+it.jx*cw*.1;
+      const t=Math.min(1,Math.max(0,(cx-A.x)/A.w)), lineY=y0+sag*4*t*(1-t);
+      it.slot=`translate(${(cx-sw/2).toFixed(1)}px,${(lineY+sw*.02).toFixed(1)}px) rotate(${(it.rot*.7).toFixed(1)}deg)`;
+      it.el.style.width=sw+"px"; it.el.style.zIndex=String(r*c+k+1);
+      if(!it.spot) it.el.style.transform=it.slot;
+    }
+  }
+  drawTwine(lines);
+}
+function drawTwine(lines){
+  const b=$("board"), w=b.clientWidth;
+  $("twine").setAttribute("viewBox","0 0 "+w+" "+b.clientHeight);
+  $("twine").innerHTML=lines.map(l=>`<path d="M-10,${l.y0-4} Q${w/2},${l.y0+l.sag*2} ${w+10},${l.y0-4}" fill="none" stroke="#d8c3a0" stroke-width="2.2" opacity=".85"/>`).join("");
 }
 window.addEventListener("resize",()=>{ layout(); spotPlace(); });
 try{ const v=localStorage.getItem("xmasWallShow"); if(v!=null) $("show").value=v; }catch(e){}
@@ -175,11 +178,8 @@ function addStrip(name, blob, spotlight){
   const url=URL.createObjectURL(blob), img=new Image();
   img.onload=()=>{
     const r=rand(hash(name)), el=document.createElement("div");
-    const pinCols=["#d6202f","#1e8a4c","#f2c14e","#2b5cb8"];
     const it={ name, el, aspect:img.naturalHeight/img.naturalWidth, rot:(r()*2-1)*8, jx:r()*2-1, jy:r()*2-1, spot:false };
-    el.className="strip "+(r()<.5?"pin":"tape");
-    el.style.setProperty("--pin", pinCols[Math.floor(r()*pinCols.length)]);
-    el.style.setProperty("--tr", ((r()*2-1)*6).toFixed(1)+"deg");
+    el.className="strip";
     el.appendChild(img);
     items.push(it); $("strips").appendChild(el);
     if(spotlight){ queueSpot(it); }
@@ -192,8 +192,8 @@ function addStrip(name, blob, spotlight){
 const spotQueue=[]; let spotting=null;
 function spotTransform(it, extra){
   const b=$("board"), bw=b.clientWidth, bh=b.clientHeight, w=parseFloat(it.el.style.width)||100, h=w*it.aspect;
-  const k=Math.min(bh*.8/h, bw*.42/w);
-  return `translate(${(bw/2-w/2).toFixed(1)}px,${(bh*.47-h/2).toFixed(1)}px) rotate(${(it.rot/3).toFixed(1)}deg) scale(${(k*(extra||1)).toFixed(3)})`;
+  const k=Math.min(bh*.8/h, bw*.42/w)*(extra||1);
+  return `translate(${(bw/2-w/2).toFixed(1)}px,${(bh*.47-h*k/2).toFixed(1)}px) rotate(${(it.rot/3).toFixed(1)}deg) scale(${k.toFixed(3)})`;
 }
 function spotPlace(){ if(spotting) spotting.el.style.transform=spotTransform(spotting); }
 function queueSpot(it){ it.spot=true; it.el.style.opacity="0"; spotQueue.push(it); if(!spotting) nextSpot(); }
@@ -248,7 +248,7 @@ async function openConn(){
   });
   c.on("data", async d=>{
     if(!d) return;
-    if(d.type==="wallTitle"){ const t=[d.t1,d.t2].filter(Boolean).join(" "); if(t) $("sub").textContent=t; }
+    if(d.type==="wallTitle"){ if(d.t1) $("title").textContent=d.t1; $("sub").textContent=d.t2||""; try{ localStorage.setItem("xmasWallTitle",JSON.stringify([d.t1,d.t2])); }catch(e){} layout(); }
     if(d.type==="strip" && d.name && d.data){
       if(items.some(i=>i.name===d.name)) return;
       const blob=new Blob([d.data],{type:"image/jpeg"});
@@ -287,6 +287,35 @@ let wakeLock=null;
 async function keepAwake(){ try{ if("wakeLock" in navigator && (!wakeLock||wakeLock.released)) wakeLock=await navigator.wakeLock.request("screen"); }catch(e){} }
 document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="visible") keepAwake(); });
 setInterval(keepAwake, 30000);
+
+/* ---------- snowy night: scene drawn once per size, snow falling over it ---------- */
+function drawScene(){
+  const cv=$("scene"), w=cv.width=innerWidth, h=cv.height=innerHeight, c=cv.getContext("2d"), S=Math.min(w,h)/1000;
+  let r=1; const rnd=()=>{ r=(r*16807)%2147483647; return r/2147483647; };
+  const g=c.createLinearGradient(0,0,0,h); g.addColorStop(0,"#040b1c"); g.addColorStop(.55,"#0f2443"); g.addColorStop(1,"#284a78"); c.fillStyle=g; c.fillRect(0,0,w,h);
+  for(let i=0;i<260;i++){ c.fillStyle="rgba(255,255,240,"+(.15+rnd()*.5)+")"; c.beginPath(); c.arc(rnd()*w,rnd()*h*.7,(.5+rnd()*1.4)*S,0,7); c.fill(); }
+  const glow=c.createRadialGradient(w*.5,h*.12,0,w*.5,h*.12,h*.7); glow.addColorStop(0,"rgba(255,214,150,.13)"); glow.addColorStop(1,"rgba(255,214,150,0)"); c.fillStyle=glow; c.fillRect(0,0,w,h);
+  const hill=(base,amp,f,p,col)=>{ c.fillStyle=col; c.beginPath(); c.moveTo(0,h); for(let i=0;i<=100;i++){ const x=w*i/100; c.lineTo(x,base+amp*Math.sin(i/100*6.28*f+p)+amp*.4*Math.sin(i/100*6.28*f*2.7+p*1.7)); } c.lineTo(w,h); c.fill(); };
+  const pine=(x,base,ht,col)=>{ c.fillStyle=col; for(let i=0;i<4;i++){ const bot=base-i*ht*.2, top=bot-ht*.4, half=ht*.4*(1-i*.22); c.beginPath(); c.moveTo(x,top); c.lineTo(x+half,bot); c.lineTo(x-half,bot); c.fill(); } };
+  hill(h*.82,h*.025,1.3,1,"#5f7ea8");
+  for(let i=0;i<40;i++){ const x=rnd()*w; pine(x,h*.83,(40+rnd()*60)*S,"#16304a"); }
+  hill(h*.89,h*.02,1.7,2.4,"#a9c0dc");
+  hill(h*.95,h*.015,2.2,4,"#e8f0f9");
+  for(const x of [w*.02,w*.07,w*.93,w*.985]) pine(x,h*1.01,h*(.28+rnd()*.12),"#0c2033");
+}
+const flakes=[];
+function initSnow(){ const cv=$("snow"); cv.width=innerWidth; cv.height=innerHeight; flakes.length=0;
+  const n=Math.round(innerWidth*innerHeight/9000);
+  for(let i=0;i<n;i++) flakes.push({x:Math.random()*cv.width,y:Math.random()*cv.height,r:.8+Math.random()*2.6,v:.3+Math.random()*.9,d:Math.random()*6.28}); }
+function snowTick(){
+  const cv=$("snow"), c=cv.getContext("2d"); c.clearRect(0,0,cv.width,cv.height); c.fillStyle="rgba(255,255,255,.8)";
+  for(const f of flakes){ f.y+=f.v; f.d+=.01; f.x+=Math.sin(f.d)*.35; if(f.y>cv.height+5){ f.y=-5; f.x=Math.random()*cv.width; } c.globalAlpha=.35+f.r/5; c.beginPath(); c.arc(f.x,f.y,f.r,0,7); c.fill(); }
+  c.globalAlpha=1;
+  if(!matchMedia("(prefers-reduced-motion: reduce)").matches) requestAnimationFrame(snowTick);
+}
+window.addEventListener("resize",()=>{ drawScene(); initSnow(); });
+drawScene(); initSnow(); snowTick();
+try{ const t=JSON.parse(localStorage.getItem("xmasWallTitle")||"null"); if(t){ if(t[0]) $("title").textContent=t[0]; $("sub").textContent=t[1]||""; } }catch(e){}
 
 (async()=>{
   await loadSaved();
