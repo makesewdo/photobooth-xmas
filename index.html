@@ -473,7 +473,8 @@ async function printClassic(rows){
     cf(0xA6,lEnd)
   ];
   await writeChunked(P.ch1, concat(frames), 200, delay);
-  const drain = Math.max(3000, all.length*12);
+  // the hotter (darker) the print, the slower the head moves: allow for it, so the printer isn't hung up on mid-strip
+  const drain = Math.max(4000, Math.round(all.length*(14+dark*2.6)));
   log("Classic job sent ("+all.length+" rows), waiting "+drain+" ms for the printer to finish");
   await sleep(drain);
   try{ P.device.gatt.disconnect(); }catch(e){} // reconnect per job, like the vendor app
@@ -556,7 +557,7 @@ async function printCanvas(cv){
     if(P.kind==="mxw") job=printMxw(rows);
     else if(P.kind==="escpos"){ if(!P.esc) throw new Error("This printer is a cat printer; set Protocol to Auto-detect"); job=printEscPos(rows); }
     else { if(P.esc) throw new Error("This printer isn't a cat printer; set Protocol to Auto-detect or Receipt-style"); job=printClassic(rows); }
-    await withTimeout(job, 90000, "Printing took too long. The printer may have switched off");
+    await withTimeout(job, 150000, "Printing took too long. The printer may have switched off");
     setStatus("Printer ready ("+(P.device.name||"printer")+")","ok");
     return true;
   }catch(e){
