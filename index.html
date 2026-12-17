@@ -96,6 +96,7 @@ details summary{cursor:pointer;color:var(--muted)}
       <button id="btnConnect" class="primary">Connect printer</button>
       <button id="btnConnectAll">Can't see it? Show all Bluetooth devices</button>
       <button id="btnTest" disabled>Test print</button>
+      <button id="btnClearQueue">Clear print queue</button>
     </div>
     <div id="pStatus" class="status">Not connected. Turn the printer on, and close Fun Print so it isn't holding the connection.</div>
     <details>
@@ -522,12 +523,20 @@ const queue=[];
 // Strips wait here and print one after another, so the booth can keep taking photos meanwhile
 let queueRunning=false, queueStalled=false;
 function enqueuePrint(cv){ queue.push(cv); updateQueueInfo(); if(!queueRunning && !queueStalled) runQueue(); }
+// Drop every waiting strip and hang up on the printer (they're all still saved as strip copies)
+$("btnClearQueue").onclick=()=>{
+  const n=queue.length; queue.length=0; queueStalled=false; P.paused=false;
+  try{ if(P.device && P.device.gatt.connected) P.device.gatt.disconnect(); }catch(e){}
+  log("Cleared "+n+" strip(s) from the print queue");
+  setStatus(n ? "Print queue cleared ("+n+" strip"+(n===1?"":"s")+"). Tap Connect printer if it needs reconnecting." : "The print queue is already empty", n?"warn":"ok");
+};
 async function runQueue(){
   if(queueRunning) return; queueRunning=true; queueStalled=false;
   try{
     while(queue.length){
       const cv=queue[0]; updateQueueInfo();
       const ok=await printCanvas(cv);
+      if(queue[0]!==cv) continue; // the queue was cleared meanwhile
       if(ok) queue.shift();
       else {
         // keep the strip; wait for the printer to be reconnected
@@ -540,7 +549,7 @@ async function runQueue(){
   } finally { queueRunning=false; updateQueueInfo(); }
 }
 function updateQueueInfo(){
-  const waiting=queue.length+(printing?1:0);
+  const waiting=queue.length; // the strip being printed is still the first one in the queue
   if(queueStalled) return;
   if(P.device && waiting) $("pChip").textContent = waiting===1 ? "Printing 1 strip" : "Printing… "+waiting+" strips in the queue";
 }
