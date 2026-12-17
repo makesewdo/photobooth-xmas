@@ -6,7 +6,7 @@
 <title>Photo wall · Christmas Photo Booth</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,600;1,700&family=Montserrat:wght@400;500;600;700;800&display=swap">
 <style>
-/* Layout: one full-screen snowy night. Heading + warm lights on top, strips hanging from twine rows on wooden pegs. Controls float bottom-left and hide when idle. */
+/* Layout: one full-screen snowy night. Heading + warm lights on top, strips taped on all over at random angles. Controls float bottom-left and hide when idle. */
 :root{
   --text:#f2fbf5; --muted:#a9c3b4; --panel:#13241b; --line:#29443a; --red:#e8414b; --gold:#f4c542; --green:#5cd08d;
   --display:"Playfair Display",Georgia,serif; --body:"Montserrat",system-ui,sans-serif;
@@ -16,7 +16,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#061024;font:16px/1.4 
 [hidden]{display:none!important}
 body.idle{cursor:none}
 #board{position:fixed;inset:0;overflow:hidden}
-#scene,#snow,#snowFront,#twine{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#scene,#snow,#snowFront{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #snowFront{z-index:40}
 #head{position:absolute;left:50%;top:clamp(26px,4.2vh,52px);transform:translateX(-50%);z-index:2;text-align:center;white-space:nowrap}
 #head h1{margin:0;font:italic 700 clamp(2.4rem,7vh,5.6rem)/1 var(--display);color:#fff7e6;text-shadow:0 0 24px rgba(255,214,140,.45),0 3px 10px rgba(0,0,0,.5)}
@@ -26,14 +26,17 @@ body.idle{cursor:none}
 .bulb{animation:twinkle 3s ease-in-out infinite}
 @keyframes twinkle{0%,100%{opacity:1}50%{opacity:.5}}
 #strips{position:absolute;inset:0}
-.strip{position:absolute;left:0;top:0;transform-origin:50% 0;will-change:transform;
+.strip{position:absolute;left:0;top:0;transform-origin:50% 50%;will-change:transform;
   transition:transform 1.4s cubic-bezier(.2,.8,.2,1),opacity .6s;filter:drop-shadow(0 8px 10px rgba(0,0,0,.45))}
 .strip img{display:block;width:100%;height:auto;user-select:none;-webkit-user-drag:none}
-/* little wooden peg holding the strip on the twine */
-.strip::before{content:"";position:absolute;left:50%;top:-3.2%;width:7%;height:6.4%;transform:translateX(-50%);z-index:1;border-radius:2px;
-  background:linear-gradient(90deg,#a87b4f,#d9b287 45%,#b88a5c 55%,#8f6640);box-shadow:0 2px 3px rgba(0,0,0,.4)}
+/* pieces of tape holding each strip on: one across the top, or one on each top corner */
+.strip::before,.strip::after{content:"";position:absolute;z-index:1;height:4.6%;background:rgba(250,244,226,.78);box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.strip.t1::before{left:50%;top:-2.2%;width:38%;transform:translateX(-50%) rotate(var(--ta))}
+.strip.t1::after{display:none}
+.strip.t2::before{left:-7%;top:-1%;width:30%;transform:rotate(calc(-38deg + var(--ta)))}
+.strip.t2::after{right:-7%;top:-1%;width:30%;transform:rotate(calc(38deg - var(--ta)))}
 .strip.spot{z-index:50!important;filter:drop-shadow(0 24px 36px rgba(0,0,0,.65))}
-.strip.spot::before{opacity:0}
+.strip.spot::before,.strip.spot::after{opacity:0}
 #justTaken{position:absolute;left:50%;bottom:1.4vh;transform:translateX(-50%);z-index:60;font:italic 700 clamp(1.8rem,5.4vh,4rem)/1 var(--display);color:#fff7e6;
   text-shadow:0 0 18px rgba(255,214,140,.5),0 3px 12px #000;opacity:0;transition:opacity .5s;pointer-events:none;white-space:nowrap}
 #justTaken.on{opacity:1}
@@ -63,7 +66,6 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-o
   <canvas id="snow"></canvas>
   <div id="lights"></div>
   <div id="head"><h1 id="title">Merry Christmas</h1><p id="sub">from the EI team</p></div>
-  <svg id="twine"></svg>
   <div id="strips"></div>
   <div id="empty">Photo strips will appear here as they're taken. Go and strike a pose!</div>
   <canvas id="snowFront"></canvas>
@@ -138,43 +140,41 @@ function layout(){
   // older strips beyond the limit come off the board (they stay saved)
   const shown=max ? items.slice(-max) : items;
   for(const it of items) it.el.hidden = !shown.includes(it);
-  if(!total){ drawTwine([]); return; }
+  if(!total) return;
   layoutItems(shown);
 }
+// Strips are scattered like photos stuck on a board. Each one goes in the emptiest of a few dozen
+// candidate spots (chosen from its name, so the same strips always land in the same places),
+// so overlaps stay small until the board fills up. Strip size steps down as the count passes
+// thresholds, so the board only reshuffles now and then, not with every new strip.
+const SIZE_STEPS=[1,2,3,4,5,6,8,10,12,15,18,22,27,33,40,50,60,75,90,110,140,180,240];
 function layoutItems(items){
   const n=items.length, A=area(), aspect=items.reduce((s,i)=>s+i.aspect,0)/n; // strip height ÷ width
-  // each row of twine sags and tilts a little, so strips hang at different heights; neighbours barely overlap
-  const side=n>8?1.06:1;
-  let best=null;
-  for(let c=1;c<=n;c++){
-    const rows=Math.ceil(n/c), cw=A.w/c, ch=A.h/rows, drop=Math.min(ch*.22, A.h*.12); // room for sag + tilt
-    const sw=Math.min(cw*.86*side, (ch-drop)*.9/aspect, A.w*.24);
-    if(!best || sw>best.sw) best={c,rows,cw,ch,sw,drop};
-  }
-  const {c,rows,cw,ch,sw,drop}=best, lines=[];
-  for(let r=0;r<rows;r++){
-    const lr=rand(hash("row"+r+":"+rows)), tilt=(lr()<.5?-1:1)*drop*(.25+lr()*.25), sag=drop*(.35+lr()*.3);
-    const y0=A.y+ch*r+drop*.3, yAt=t=>y0+tilt*(t-.5)*2+sag*4*t*(1-t);
-    lines.push({yAt});
-    const inRow=Math.min(c, n-r*c), rowOff=(c-inRow)*cw/2;
-    for(let k=0;k<inRow;k++){
-      const it=items[r*c+k];
-      const cx=A.x+rowOff+cw*(k+.5)+it.jx*cw*.12;
-      const t=Math.min(1,Math.max(0,(cx-A.x)/A.w));
-      it.slot=`translate(${(cx-sw/2).toFixed(1)}px,${(yAt(t)+sw*.02+it.jy*drop*.12).toFixed(1)}px) rotate(${it.rot.toFixed(1)}deg)`;
-      it.el.style.width=sw+"px"; it.el.style.zIndex=String(r*c+k+1);
-      if(!it.spot) it.el.style.transform=it.slot;
+  const step=SIZE_STEPS.find(v=>v>=n)||n;
+  // size so the strips would cover about 1.1× the board between them (a little overlap), within sensible limits
+  let sw=Math.sqrt(A.w*A.h*1.1/(step*aspect));
+  sw=Math.min(sw, A.h*.9/aspect, A.w*.22);
+  const sh=sw*aspect, placed=[];
+  items.forEach((it,i)=>{
+    const r=rand(hash(it.name+":"+step)), cands=Math.max(30, Math.min(80, n*3));
+    let best=null;
+    for(let k=0;k<cands;k++){
+      const x=A.x+r()*Math.max(1,A.w-sw), y=A.y+r()*Math.max(1,A.h-sh);
+      let cost=0;
+      for(const p of placed){
+        const ox=Math.min(x+sw,p.x+sw)-Math.max(x,p.x), oy=Math.min(y+sh,p.y+sh)-Math.max(y,p.y);
+        if(ox>0&&oy>0) cost+=ox*oy;
+      }
+      // tiny pull towards the middle so a sparse board doesn't hug the edges
+      const dx=(x+sw/2-(A.x+A.w/2))/A.w, dy=(y+sh/2-(A.y+A.h/2))/A.h;
+      cost+=(dx*dx+dy*dy)*sw*sh*.08;
+      if(!best||cost<best.cost) best={x,y,cost};
     }
-  }
-  drawTwine(lines);
-}
-function drawTwine(lines){
-  const b=$("board"), w=b.clientWidth, A=area();
-  $("twine").setAttribute("viewBox","0 0 "+w+" "+b.clientHeight);
-  $("twine").innerHTML=lines.map(l=>{
-    const pts=[]; for(let i=0;i<=40;i++){ const x=-10+(w+20)*i/40, t=Math.min(1,Math.max(0,(x-A.x)/A.w)); pts.push(x.toFixed(1)+","+(l.yAt(t)-3).toFixed(1)); }
-    return `<polyline points="${pts.join(" ")}" fill="none" stroke="#d8c3a0" stroke-width="2.2" stroke-linejoin="round" opacity=".85"/>`;
-  }).join("");
+    placed.push(best);
+    it.slot=`translate(${best.x.toFixed(1)}px,${best.y.toFixed(1)}px) rotate(${it.rot.toFixed(1)}deg)`;
+    it.el.style.width=sw+"px"; it.el.style.zIndex=String(i+1);
+    if(!it.spot) it.el.style.transform=it.slot;
+  });
 }
 window.addEventListener("resize",()=>{ layout(); spotPlace(); });
 try{ const v=localStorage.getItem("xmasWallShow"); if(v!=null) $("show").value=v; }catch(e){}
@@ -185,8 +185,9 @@ function addStrip(name, blob, spotlight){
   const url=URL.createObjectURL(blob), img=new Image();
   img.onload=()=>{
     const r=rand(hash(name)), el=document.createElement("div");
-    const it={ name, el, aspect:img.naturalHeight/img.naturalWidth, rot:(r()*2-1)*11, jx:r()*2-1, jy:r()*2-1, spot:false };
-    el.className="strip";
+    const it={ name, el, aspect:img.naturalHeight/img.naturalWidth, rot:(r()*2-1)*12, jx:r()*2-1, jy:r()*2-1, spot:false };
+    el.className="strip "+(r()<.6?"t1":"t2");
+    el.style.setProperty("--ta", ((r()*2-1)*7).toFixed(1)+"deg");
     el.appendChild(img);
     items.push(it); $("strips").appendChild(el);
     if(spotlight){ queueSpot(it); }
@@ -200,7 +201,7 @@ const spotQueue=[]; let spotting=null;
 function spotTransform(it, extra){
   const b=$("board"), bw=b.clientWidth, bh=b.clientHeight, w=parseFloat(it.el.style.width)||100, h=w*it.aspect;
   const k=Math.min(bh*.8/h, bw*.42/w)*(extra||1);
-  return `translate(${(bw/2-w/2).toFixed(1)}px,${(bh*.47-h*k/2).toFixed(1)}px) rotate(${(it.rot/3).toFixed(1)}deg) scale(${k.toFixed(3)})`;
+  return `translate(${(bw/2-w/2).toFixed(1)}px,${(bh*.47-h/2).toFixed(1)}px) rotate(${(it.rot/3).toFixed(1)}deg) scale(${k.toFixed(3)})`;
 }
 function spotPlace(){ if(spotting) spotting.el.style.transform=spotTransform(spotting); }
 function queueSpot(it){ it.spot=true; it.el.style.opacity="0"; spotQueue.push(it); if(!spotting) nextSpot(); }
