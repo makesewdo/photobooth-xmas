@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Photo wall · Christmas Photo Booth</title>
+<!-- opened from the Home Screen, it runs as its own app: no address bar or tabs -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Photo wall">
+<meta name="theme-color" content="#061024">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,600;1,700&family=Montserrat:wght@400;500;600;700;800&display=swap">
 <style>
 /* Layout: one full-screen snowy night. Heading + warm lights on top, strips taped on all over at random angles. Controls float bottom-left and hide when idle. */
@@ -280,7 +286,13 @@ $("btnConnect").onclick=()=>{
   connect();
 };
 $("code").addEventListener("keydown", e=>{ if(e.key==="Enter") $("btnConnect").click(); });
-$("btnFull").onclick=()=>{ try{ document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }catch(e){} };
+$("btnFull").onclick=()=>{
+  const d=document, el=d.documentElement;
+  try{
+    if(d.fullscreenElement||d.webkitFullscreenElement) (d.exitFullscreen||d.webkitExitFullscreen).call(d);
+    else (el.requestFullscreen||el.webkitRequestFullscreen).call(el);
+  }catch(e){}
+};
 $("btnClear").onclick=()=>{ $("clearConfirm").hidden=false; };
 $("btnClearNo").onclick=()=>{ $("clearConfirm").hidden=true; };
 $("btnClearYes").onclick=async()=>{
