@@ -365,8 +365,18 @@ function waitFor(pred, ms){
     P.listeners.push(l);
   });
 }
+// A busy phone can make a single Bluetooth send fail ("operation in progress"): wait a moment and try again
 async function write(ch, data){
-  if(ch.writeValueWithoutResponse) await ch.writeValueWithoutResponse(data); else await ch.writeValue(data);
+  for(let attempt=1;;attempt++){
+    try{
+      if(ch.writeValueWithoutResponse) await ch.writeValueWithoutResponse(data); else await ch.writeValue(data);
+      return;
+    }catch(e){
+      if(attempt>=6 || /disconnected|no longer|not connected/i.test(e.message||"")) throw e;
+      if(attempt===1) log("Bluetooth send failed ("+e.message+"), retrying");
+      await sleep(40*attempt);
+    }
+  }
 }
 async function writeChunked(ch, data, size, delay){
   for(let i=0;i<data.length;i+=size){
@@ -1391,6 +1401,7 @@ function tick(){
   const bd=activeBd();
   if(!bd || !SEG.ready){ drawCrop(viewCtx,view.width,view.height); return; }
   if(live.busy) return;
+  if(printing){ const t=performance.now(); if(t-(live.lastT||0)<160) return; live.lastT=t; } // leave the phone free to feed the printer
   live.busy=true;
   liveStep(bd).catch(e=>{ if(++live.fails===5) log("Live cut-out keeps failing: "+e.message); drawCrop(viewCtx,view.width,view.height); }).finally(()=>{ live.busy=false; });
 }
