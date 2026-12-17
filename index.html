@@ -94,6 +94,7 @@ details summary{cursor:pointer;color:var(--muted)}
     </label>
     <div class="row">
       <button id="btnConnect" class="primary">Connect printer</button>
+      <button id="btnConnectAll">Can't see it? Show all Bluetooth devices</button>
       <button id="btnTest" disabled>Test print</button>
     </div>
     <div id="pStatus" class="status">Not connected. Turn the printer on, and close Fun Print so it isn't holding the connection.</div>
@@ -427,11 +428,18 @@ async function detectKind(){
   return "classic";
 }
 
+// Only list likely printers: cat-printer services, or names these printers use. "Show all" lists everything.
+const PRINTER_FILTERS=[
+  {services:[0xae30]},{services:[0xaf30]},
+  ...["MXW","MX","GB0","GT0","YT0","C9","C1","X5","X6","X7","X8","PT","T02","M02","MPT","Printer","PRINTER","BlueTooth Printer","Mini"].map(p=>({namePrefix:p})),
+];
+let connectAll=false;
+$("btnConnectAll").onclick=()=>{ connectAll=true; $("btnConnect").onclick().finally(()=>{ connectAll=false; }); };
 $("btnConnect").onclick = async ()=>{
   if(!navigator.bluetooth){ setStatus("This browser can't use Bluetooth. Open the page in Chrome on Android over https.","bad"); return; }
   try{
-    setStatus("Choose your printer in the list…");
-    P.device = await navigator.bluetooth.requestDevice({ acceptAllDevices:true, optionalServices:OPT_SERVICES });
+    setStatus(connectAll ? "Choose your printer in the list (all Bluetooth devices)…" : "Choose your printer in the list. Only likely printers are shown…");
+    P.device = await navigator.bluetooth.requestDevice(connectAll ? { acceptAllDevices:true, optionalServices:OPT_SERVICES } : { filters:PRINTER_FILTERS, optionalServices:OPT_SERVICES });
     P.device.addEventListener("gattserverdisconnected", ()=>log("Printer disconnected (normal between prints)"));
     await gattConnect();
     P.kind = await detectKind();
