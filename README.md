@@ -4,6 +4,7 @@ A phone-based party photo booth for "Merry Christmas from the EI team". It print
 
 - Booth: https://makesewdo.github.io/photobooth-xmas/ (Chrome on the OnePlus 8T)
 - Phone remote: https://makesewdo.github.io/photobooth-xmas/remote.html (Safari on the iPhone SE)
+- Wall of fame: https://makesewdo.github.io/photobooth-xmas/wall.html (any browser on a big screen)
 
 ## What's new compared with the Halloween booth
 
@@ -17,3 +18,12 @@ A phone-based party photo booth for "Merry Christmas from the EI team". It print
 - **Strip copies:** every strip is also kept as `xmas-strip-<UTC time>-N-colour.jpg` (full colour, 4× size) and `-print.png` (the exact thermal print, enlarged 4×). Setup → Strip text → **Copies of each strip** turns this off or keeps colour only. Strips are saved even when printing is off.
 
 Everything else (printer protocols, print queue with timeouts and resume, IndexedDB photo store and auto-save, wake lock, hold-to-exit, wave-to-start) is carried over from the Halloween booth.
+
+## Wall of fame (wall.html)
+
+A cork board for a TV or projector. It connects to the booth with the same 4-digit code as the phone remote. Each new colour strip appears big in the middle ("Just taken!") for a few seconds, then gets pinned or taped to the board at a random angle. The board rearranges itself to fit everything.
+
+- The booth sends strips at 640 px wide. A wall that connects late, or reconnects, is sent every kept strip it doesn't have yet.
+- The wall keeps its own copy of the strips in its browser, so a reload keeps the board. **Clear the wall…** starts afresh.
+- **Show** limits the board to the latest 40, 24 or 12 strips if it gets crowded.
+- The controls and cursor hide after 5 seconds without mouse movement, and the screen is kept awake.

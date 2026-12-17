@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Wall of Fame · Christmas Photo Booth</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@700&family=Rubik:wght@400;600;800&display=swap">
+<style>
+/* Layout: one full-screen cork board. Header banner + fairy lights on top, strips pinned below. Controls float bottom-left and hide when idle. */
+:root{
+  --text:#f2fbf5; --muted:#a9c3b4; --panel:#13241b; --line:#29443a; --red:#e8414b; --gold:#f4c542; --green:#5cd08d;
+  --display:"Mountains of Christmas","Rubik",system-ui,sans-serif; --body:"Rubik",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#3b2314;font:16px/1.4 var(--body)}
+[hidden]{display:none!important}
+body.idle{cursor:none}
+#board{position:fixed;inset:0;border:clamp(10px,1.6vmin,22px) solid #5a3519;box-shadow:inset 0 0 40px rgba(0,0,0,.55);
+  background:
+    radial-gradient(circle at 30% 40%,rgba(255,235,200,.10) 0 1px,transparent 1.6px) 0 0/9px 9px,
+    radial-gradient(circle at 70% 20%,rgba(60,30,10,.22) 0 1.2px,transparent 2px) 0 0/7px 7px,
+    radial-gradient(circle at 50% 80%,rgba(60,30,10,.16) 0 1px,transparent 1.8px) 0 0/13px 13px,
+    radial-gradient(ellipse at 50% 45%,#c9945a,#a8733f 75%,#8d5d31)}
+#head{position:absolute;left:50%;top:clamp(14px,2.6vh,34px);transform:translateX(-50%) rotate(-1deg);z-index:2;text-align:center;
+  background:#fffaf0;padding:.25em 1.4em .35em;box-shadow:0 6px 16px rgba(0,0,0,.35);border-radius:2px}
+#head h1{margin:0;font:700 clamp(2rem,5.4vh,4.2rem)/1 var(--display);color:#b3121f;white-space:nowrap}
+#head p{margin:.1em 0 0;font:600 clamp(.9rem,2vh,1.4rem)/1.2 var(--body);color:#1e5a32;white-space:nowrap}
+#head::before,#head::after{content:"";position:absolute;top:-10px;width:70px;height:24px;background:rgba(255,248,220,.75);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+#head::before{left:-20px;transform:rotate(-24deg)} #head::after{right:-20px;transform:rotate(22deg)}
+#lights{position:absolute;left:0;right:0;top:0;height:40px;z-index:3;pointer-events:none}
+#lights svg{width:100%;height:100%;overflow:visible}
+.bulb{animation:twinkle 2.4s ease-in-out infinite}
+@keyframes twinkle{0%,100%{opacity:1}50%{opacity:.45}}
+#strips{position:absolute;inset:0}
+.strip{position:absolute;left:0;top:0;transform-origin:50% 50%;will-change:transform;
+  transition:transform 1.4s cubic-bezier(.2,.8,.2,1),opacity .6s;filter:drop-shadow(0 6px 8px rgba(0,0,0,.35))}
+.strip img{display:block;width:100%;height:auto;user-select:none;-webkit-user-drag:none}
+.strip.pin::before{content:"";position:absolute;left:50%;top:-1.2%;width:9%;aspect-ratio:1;transform:translateX(-50%);border-radius:50%;z-index:1;
+  background:radial-gradient(circle at 35% 30%,#fff 0 12%,var(--pin) 32%,color-mix(in srgb,var(--pin) 55%,#000) 100%);box-shadow:0 3px 4px rgba(0,0,0,.45)}
+.strip.tape::before{content:"";position:absolute;left:50%;top:-2.2%;width:42%;height:4.2%;transform:translateX(-50%) rotate(var(--tr));z-index:1;
+  background:rgba(255,250,225,.72);box-shadow:0 1px 3px rgba(0,0,0,.18)}
+.strip.spot{z-index:50!important;filter:drop-shadow(0 22px 34px rgba(0,0,0,.6))}
+#justTaken{position:absolute;left:50%;bottom:1.2vh;transform:translateX(-50%);z-index:60;font:700 clamp(2rem,6vh,4.5rem)/1 var(--display);color:#fff;
+  text-shadow:0 3px 12px #000;opacity:0;transition:opacity .5s;pointer-events:none;white-space:nowrap}
+#justTaken.on{opacity:1}
+#empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;font:700 clamp(1.8rem,5vh,3.6rem)/1.2 var(--display);color:#fffaf0;text-shadow:0 2px 10px rgba(0,0,0,.5);padding:0 10vw}
+#count{position:absolute;right:clamp(14px,2vw,30px);bottom:clamp(10px,1.6vh,22px);z-index:4;font:600 clamp(.85rem,1.6vh,1.1rem) var(--body);color:#fffaf0;background:rgba(0,0,0,.35);padding:4px 10px;border-radius:999px}
+
+/* Controls */
+#controls{position:fixed;left:clamp(14px,2vw,30px);bottom:clamp(14px,2vw,30px);z-index:100;width:min(380px,calc(100vw - 28px));background:var(--panel);color:var(--text);
+  border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px;box-shadow:0 10px 30px rgba(0,0,0,.5);transition:opacity .4s}
+body.idle #controls{opacity:0;pointer-events:none}
+#controls h2{margin:0;font-size:.8rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+#controls p{margin:0;color:var(--muted);font-size:.9rem}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input{font:800 1.6rem var(--body);letter-spacing:.25em;text-align:center;width:7.5em;background:#0b1611;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:6px}
+button{font:600 .95rem var(--body);border:0;border-radius:10px;padding:10px 14px;cursor:pointer;background:var(--line);color:var(--text)}
+button.primary{background:var(--red);color:#fff}
+button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+#conn{display:flex;align-items:center;gap:8px;font-size:.9rem}
+#dot{width:11px;height:11px;border-radius:50%;background:var(--red);flex:none}
+#dot.ok{background:var(--green)} #dot.wait{background:var(--gold)}
+@media (prefers-reduced-motion:reduce){.strip,.bulb{transition:none;animation:none}}
+</style>
+</head>
+<body>
+<div id="board">
+  <div id="lights"></div>
+  <div id="head"><h1>Wall of Fame</h1><p id="sub">Merry Christmas from the EI team</p></div>
+  <div id="strips"></div>
+  <div id="empty">Photo strips will appear here as they're taken. Go and strike a pose!</div>
+  <div id="justTaken">Just taken!</div>
+  <div id="count" hidden></div>
+</div>
+
+<div id="controls">
+  <h2>Wall of Fame</h2>
+  <p>Type the 4-digit code from the booth phone (setup screen, <b>Phone remote</b>).</p>
+  <div class="row">
+    <input id="code" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000">
+    <button id="btnConnect" class="primary">Connect</button>
+  </div>
+  <div id="conn"><span id="dot"></span><span id="connText">Not connected</span></div>
+  <div class="row">
+    <label for="show" style="color:var(--muted);font-size:.9rem">Show</label>
+    <select id="show" style="font:600 .95rem var(--body);background:#0b1611;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:8px">
+      <option value="0">All strips</option><option value="40">Latest 40</option><option value="24">Latest 24</option><option value="12">Latest 12</option>
+    </select>
+  </div>
+  <div class="row">
+    <button id="btnFull">Full screen</button>
+    <button id="btnClear">Clear the wall…</button>
+    <span id="clearConfirm" hidden><button id="btnClearYes" class="primary">Yes, clear it</button> <button id="btnClearNo">Cancel</button></span>
+  </div>
+  <p>These controls hide when the mouse is still. Move the mouse or tap to bring them back.</p>
+</div>
+
+<script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<script>
+"use strict";
+const RPRE="eixmas-booth-"; // same booth address as the phone remote
+const CODE_KEY="xmasWallCode";
+const $=id=>document.getElementById(id);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+/* ---------- strips kept on this screen (survive a reload) ---------- */
+let dbp=null;
+function db(){
+  if(dbp) return dbp;
+  dbp=new Promise((res,rej)=>{ const r=indexedDB.open("xmas-wall",1); r.onupgradeneeded=()=>r.result.createObjectStore("strips",{keyPath:"name"}); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); });
+  return dbp;
+}
+async function dbAll(){ const d=await db(); return new Promise((res,rej)=>{ const q=d.transaction("strips").objectStore("strips").getAll(); q.onsuccess=()=>res(q.result); q.onerror=()=>rej(q.error); }); }
+async function dbPut(rec){ const d=await db(); return new Promise((res,rej)=>{ const t=d.transaction("strips","readwrite"); t.objectStore("strips").put(rec); t.oncomplete=res; t.onerror=()=>rej(t.error); }); }
+async function dbClear(){ const d=await db(); return new Promise((res,rej)=>{ const t=d.transaction("strips","readwrite"); t.objectStore("strips").clear(); t.oncomplete=res; t.onerror=()=>rej(t.error); }); }
+
+/* ---------- fairy lights along the top ---------- */
+(function lights(){
+  const cols=["#ff5a5a","#ffcf6b","#7dff9a","#6bc5ff","#ff96dc","#ffffff"], n=28;
+  let svg='<svg viewBox="0 0 1000 40" preserveAspectRatio="none"><path d="M0,6 '+Array.from({length:n},(_,i)=>{ const x=(i+.5)*1000/n; return "Q"+(x-1000/n/2)+",22 "+x+",8"; }).join(" ")+' T1000,6" fill="none" stroke="#1b1b1b" stroke-width="1.5" vector-effect="non-scaling-stroke"/>';
+  for(let i=0;i<n;i++){ const x=(i+.5)*1000/n, c=cols[i%cols.length];
+    svg+='<g class="bulb" style="animation-delay:'+(-(i*0.37)%2.4).toFixed(2)+'s"><ellipse cx="'+x+'" cy="20" rx="9" ry="9" fill="'+c+'" opacity=".35"/><ellipse cx="'+x+'" cy="19" rx="3.2" ry="6" fill="'+c+'"/></g>'; }
+  $("lights").innerHTML=svg+'</svg>';
+})();
+
+/* ---------- layout ---------- */
+const items=[]; // {name, el, aspect, rot, jx, jy, pin}
+// Stable per-strip randomness from its name, so a reload puts strips back where they were
+function hash(s){ let h=2166136261; for(let i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,16777619); } return h>>>0; }
+function rand(seed){ let a=seed; return ()=>{ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return((t^t>>>14)>>>0)/4294967296; }; }
+function area(){
+  const b=$("board"), bw=b.clientWidth, bh=b.clientHeight, head=$("head");
+  const top=head.offsetTop+head.offsetHeight+bh*.025;
+  return { x:bw*.025, y:top, w:bw*.95, h:bh-top-bh*.035, bw, bh };
+}
+function layout(){
+  const total=items.length, max=+$("show").value||0;
+  $("empty").hidden=total>0; $("count").hidden=total===0;
+  $("count").textContent=total+" strip"+(total===1?"":"s")+(max&&total>max?" · showing the latest "+max:"");
+  // older strips beyond the limit come off the board (they stay saved)
+  const shown=max ? items.slice(-max) : items;
+  for(const it of items) it.el.hidden = !shown.includes(it);
+  if(!total) return;
+  layoutItems(shown);
+}
+function layoutItems(items){
+  const n=items.length;
+  const A=area(), aspect=items.reduce((s,i)=>s+i.aspect,0)/n; // strip height ÷ width
+  // pick the column count that makes strips biggest; strips may overlap their neighbours a little, like a real board
+  const overlap=n>6?1.22:1.08;
+  let best=null;
+  for(let c=1;c<=n;c++){
+    const rows=Math.ceil(n/c), cw=A.w/c, ch=A.h/rows;
+    const sw=Math.min(cw*.92*overlap, ch*.92*overlap/aspect, A.h*.92/aspect, A.w*.3);
+    if(!best || sw>best.sw) best={c,rows,cw,ch,sw};
+  }
+  const {c,rows,cw,ch,sw}=best;
+  items.forEach((it,i)=>{
+    const r=Math.floor(i/c), col=i%c, inRow=Math.min(c, n-r*c);
+    const rowOff=(c-inRow)*cw/2;                       // centre a part-filled last row
+    const cx=A.x+rowOff+cw*(col+.5)+it.jx*cw*.16;
+    const cy=A.y+ch*(r+.5)+it.jy*ch*.12;
+    const h=sw*it.aspect;
+    it.slot=`translate(${(cx-sw/2).toFixed(1)}px,${(cy-h/2).toFixed(1)}px) rotate(${it.rot.toFixed(1)}deg)`;
+    it.el.style.width=sw+"px"; it.el.style.zIndex=String(i+1);
+    if(!it.spot) it.el.style.transform=it.slot;
+  });
+}
+window.addEventListener("resize",()=>{ layout(); spotPlace(); });
+try{ const v=localStorage.getItem("xmasWallShow"); if(v!=null) $("show").value=v; }catch(e){}
+$("show").addEventListener("change",()=>{ try{ localStorage.setItem("xmasWallShow",$("show").value); }catch(e){} layout(); });
+
+function addStrip(name, blob, spotlight){
+  if(items.some(i=>i.name===name)) return;
+  const url=URL.createObjectURL(blob), img=new Image();
+  img.onload=()=>{
+    const r=rand(hash(name)), el=document.createElement("div");
+    const pinCols=["#d6202f","#1e8a4c","#f2c14e","#2b5cb8"];
+    const it={ name, el, aspect:img.naturalHeight/img.naturalWidth, rot:(r()*2-1)*8, jx:r()*2-1, jy:r()*2-1, spot:false };
+    el.className="strip "+(r()<.5?"pin":"tape");
+    el.style.setProperty("--pin", pinCols[Math.floor(r()*pinCols.length)]);
+    el.style.setProperty("--tr", ((r()*2-1)*6).toFixed(1)+"deg");
+    el.appendChild(img);
+    items.push(it); $("strips").appendChild(el);
+    if(spotlight){ queueSpot(it); }
+    layout();
+  };
+  img.src=url;
+}
+
+/* ---------- new strips: shown big in the middle, then pinned in place ---------- */
+const spotQueue=[]; let spotting=null;
+function spotTransform(it, extra){
+  const b=$("board"), bw=b.clientWidth, bh=b.clientHeight, w=parseFloat(it.el.style.width)||100, h=w*it.aspect;
+  const k=Math.min(bh*.8/h, bw*.42/w);
+  return `translate(${(bw/2-w/2).toFixed(1)}px,${(bh*.47-h/2).toFixed(1)}px) rotate(${(it.rot/3).toFixed(1)}deg) scale(${(k*(extra||1)).toFixed(3)})`;
+}
+function spotPlace(){ if(spotting) spotting.el.style.transform=spotTransform(spotting); }
+function queueSpot(it){ it.spot=true; it.el.style.opacity="0"; spotQueue.push(it); if(!spotting) nextSpot(); }
+async function nextSpot(){
+  const it=spotQueue.shift(); if(!it){ spotting=null; return; }
+  spotting=it; layout();
+  const el=it.el; el.classList.add("spot");
+  el.style.transition="none"; el.style.transform=spotTransform(it,1.25); el.offsetWidth; // start a little bigger, invisible
+  el.style.transition=""; el.style.opacity="1"; el.style.transform=spotTransform(it);
+  $("justTaken").classList.add("on");
+  await sleep(spotQueue.length ? 3500 : 7000);
+  $("justTaken").classList.remove("on");
+  it.spot=false; el.style.transform=it.slot;
+  await sleep(1400); el.classList.remove("spot");
+  nextSpot();
+}
+
+async function loadSaved(){
+  try{ const all=(await dbAll()).sort((a,b)=>a.t-b.t); for(const s of all) addStrip(s.name, s.blob, false); }
+  catch(e){ console.warn("Couldn't load saved strips", e); }
+}
+
+/* ---------- connection to the booth (PeerJS, like the phone remote) ---------- */
+let peer=null, conn=null, code=null, retryTimer=null;
+function setConn(text, kind){ $("connText").textContent=text; $("dot").className=kind||""; }
+function scheduleRetry(){ clearTimeout(retryTimer); retryTimer=setTimeout(connect, 5000); }
+function connect(){
+  clearTimeout(retryTimer); retryTimer=null;
+  if(!code) return;
+  if(typeof Peer==="undefined"){ setConn("Can't load the connection library. Check this computer's internet.",""); scheduleRetry(); return; }
+  setConn("Connecting to booth "+code+"…","wait");
+  if(!peer || peer.destroyed){
+    peer=new Peer({ debug:1 });
+    peer.on("open", openConn);
+    peer.on("disconnected", ()=>{ try{ peer.reconnect(); }catch(e){} });
+    peer.on("error", err=>{
+      if(err.type==="peer-unavailable") setConn("Booth "+code+" not found yet. Is the booth page open? Retrying…","wait");
+      else { setConn("Connection problem ("+err.type+"), retrying…","wait"); try{ peer.destroy(); }catch(e){} peer=null; }
+      scheduleRetry();
+    });
+  } else if(peer.open) openConn();
+}
+async function openConn(){
+  try{ if(conn) conn.close(); }catch(e){}
+  const c=peer.connect(RPRE+code, { reliable:true, serialization:"binary" });
+  conn=c;
+  c.on("open", async ()=>{
+    if(conn!==c) return;
+    setConn("Connected to booth "+code+" ✓","ok");
+    // tell the booth this is a wall, and which strips we already have, so it only sends the missing ones
+    c.send({ type:"wall", have: items.map(i=>i.name) });
+  });
+  c.on("data", async d=>{
+    if(!d) return;
+    if(d.type==="wallTitle"){ const t=[d.t1,d.t2].filter(Boolean).join(" "); if(t) $("sub").textContent=t; }
+    if(d.type==="strip" && d.name && d.data){
+      if(items.some(i=>i.name===d.name)) return;
+      const blob=new Blob([d.data],{type:"image/jpeg"});
+      try{ await dbPut({ name:d.name, blob, t:d.t||Date.now() }); }catch(e){}
+      addStrip(d.name, blob, !d.history);
+    }
+  });
+  c.on("close", ()=>{ if(conn!==c) return; setConn("Lost the booth, reconnecting…","wait"); scheduleRetry(); });
+  c.on("error", ()=>{ if(conn===c) scheduleRetry(); });
+}
+// a quiet check: if the link drops without a close event, reconnect
+setInterval(()=>{ if(code && (!conn || !conn.open) && !retryTimer) connect(); }, 15000);
+
+$("btnConnect").onclick=()=>{
+  const c=($("code").value||"").replace(/\D/g,"");
+  if(c.length!==4){ setConn("Enter the 4-digit code from the booth phone.",""); return; }
+  code=c; try{ localStorage.setItem(CODE_KEY,c); }catch(e){}
+  try{ if(conn) conn.close(); }catch(e){} conn=null;
+  connect();
+};
+$("code").addEventListener("keydown", e=>{ if(e.key==="Enter") $("btnConnect").click(); });
+$("btnFull").onclick=()=>{ try{ document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }catch(e){} };
+$("btnClear").onclick=()=>{ $("clearConfirm").hidden=false; };
+$("btnClearNo").onclick=()=>{ $("clearConfirm").hidden=true; };
+$("btnClearYes").onclick=async()=>{
+  $("clearConfirm").hidden=true;
+  await dbClear(); for(const it of items) it.el.remove(); items.length=0; spotQueue.length=0; layout();
+  setConn("Wall cleared. Strips the booth still holds come back when you reconnect.", conn&&conn.open?"ok":"");
+};
+
+/* ---------- hide the controls and cursor when idle; keep the screen on ---------- */
+let idleTimer=null;
+function wake(){ document.body.classList.remove("idle"); clearTimeout(idleTimer); idleTimer=setTimeout(()=>{ if(conn&&conn.open && document.activeElement!==$("code")) document.body.classList.add("idle"); }, 5000); }
+for(const ev of ["mousemove","pointerdown","keydown","touchstart"]) document.addEventListener(ev, wake, {passive:true});
+let wakeLock=null;
+async function keepAwake(){ try{ if("wakeLock" in navigator && (!wakeLock||wakeLock.released)) wakeLock=await navigator.wakeLock.request("screen"); }catch(e){} }
+document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="visible") keepAwake(); });
+setInterval(keepAwake, 30000);
+
+(async()=>{
+  await loadSaved();
+  keepAwake(); wake();
+  let saved=null; try{ saved=localStorage.getItem(CODE_KEY); }catch(e){}
+  if(saved && /^\d{4}$/.test(saved)){ $("code").value=saved; code=saved; connect(); }
+})();
+</script>
+</body>
+</html>

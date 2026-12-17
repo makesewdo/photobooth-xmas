@@ -248,6 +248,12 @@ details summary{cursor:pointer;color:var(--muted)}
     </div>
   </div>
 
+  <div class="panel">
+    <h2>7 · Wall of fame screen</h2>
+    <p>Show every strip on a big screen as it's taken, pinned up like a notice board. On the screen's computer, open <b>makesewdo.github.io/photobooth-xmas/wall.html</b> in a browser and type the same code as the phone remote. It catches up on strips already taken.</p>
+    <div id="wallStatus" class="status warn">No wall screen connected</div>
+  </div>
+
   <button id="btnStart" class="go">Start the booth</button>
 
   <div class="panel" id="lastPanel" hidden>
@@ -782,10 +788,14 @@ function savePhoto(c){
 }
 // Strips: colour at 4x (like the recreated Halloween strips) and the exact print, enlarged 4x with sharp pixels
 function saveStrip(colourPhotos, printCanvas){
-  const mode=$("saveStrips").value;
-  if(mode==="off") return;
+  const mode=$("saveStrips").value, walls=wallConns().length;
+  if(mode==="off" && !walls) return;
   const base="xmas-strip-"+utcStamp()+"-"+(++saveCount), dl=$("saveColour").value==="each";
-  try{ keepCanvas(buildStrip(colourPhotos,{colour:true, scale:4}), base+"-colour.jpg", "image/jpeg", dl); }catch(e){ log("Colour strip failed: "+e.message); }
+  let colour=null;
+  try{ colour=buildStrip(colourPhotos,{colour:true, scale:4}); }catch(e){ log("Colour strip failed: "+e.message); }
+  if(colour && walls) wallSendCanvas(colour, base+"-colour.jpg");
+  if(mode==="off") return;
+  if(colour) keepCanvas(colour, base+"-colour.jpg", "image/jpeg", dl);
   if(mode==="both" && printCanvas){
     const big=mkCanvas(printCanvas.width*4,printCanvas.height*4), bc=big.getContext("2d");
     bc.imageSmoothingEnabled=false; bc.drawImage(printCanvas,0,0,big.width,big.height);
@@ -1554,8 +1564,42 @@ const RPRE="eixmas-booth-"; // different from the Halloween booth, so the two ca
 const R={ peer:null, conns:new Set(), code:null };
 function rSet(msg, cls){ $("rStatus").textContent=msg; $("rStatus").className="status "+(cls||""); updateRChip(); }
 function updateRChip(){
-  const n=[...R.conns].filter(c=>c.open).length;
-  $("rChip").textContent = R.code ? (n ? "Phone remote connected" : "Remote code "+R.code) : "";
+  const open=[...R.conns].filter(c=>c.open), n=open.filter(c=>!c.isWall).length, w=open.filter(c=>c.isWall).length;
+  const parts=[]; if(n) parts.push("Phone remote connected"); if(w) parts.push(w===1?"Wall connected":w+" walls connected");
+  $("rChip").textContent = R.code ? (parts.length ? parts.join(" · ") : "Remote code "+R.code) : "";
+  $("wallStatus").textContent = w ? (w===1?"1 wall screen connected ✓":w+" wall screens connected ✓") : "No wall screen connected";
+  $("wallStatus").className = "status "+(w?"ok":"warn");
+}
+/* ---------- wall of fame screens ---------- */
+const WALL_W=640; // strips are sent at this width: sharp on a TV, quick to send
+function wallConns(){ return [...R.conns].filter(c=>c.open && c.isWall); }
+async function canvasToWallBytes(src){
+  const w=WALL_W, h=Math.round(src.height*WALL_W/src.width), c=mkCanvas(w,h), x=c.getContext("2d");
+  x.imageSmoothingQuality="high"; x.drawImage(src,0,0,w,h);
+  const b=await new Promise(r=>c.toBlob(r,"image/jpeg",0.85));
+  return b ? await b.arrayBuffer() : null;
+}
+async function wallSendCanvas(cv, name){
+  try{
+    const data=await canvasToWallBytes(cv); if(!data) return;
+    for(const c of wallConns()) try{ c.send({type:"strip", name, data, t:Date.now()}); }catch(e){}
+    log("Sent strip to "+wallConns().length+" wall screen(s)");
+  }catch(e){ log("Couldn't send strip to the wall: "+e.message); }
+}
+// A wall has just connected: send the strip text, then any kept strips it doesn't have yet (oldest first)
+async function wallWelcome(conn, have){
+  try{ conn.send({type:"wallTitle", t1:$("t1").value, t2:$("t2").value}); }catch(e){}
+  updateRChip();
+  let strips=[]; try{ strips=(await allPhotos()).filter(p=>/^xmas-strip-.*-colour\.jpg$/.test(p.name) && !have.includes(p.name)).sort((a,b)=>a.t-b.t); }catch(e){}
+  if(strips.length) log("Catching up the wall: "+strips.length+" strip(s)");
+  for(const p of strips){
+    if(!conn.open) return;
+    try{
+      const bm=await createImageBitmap(p.blob), data=await canvasToWallBytes(bm); bm.close && bm.close();
+      if(data) conn.send({type:"strip", name:p.name, data, t:p.t, history:true});
+    }catch(e){ log("Wall catch-up skipped "+p.name+": "+e.message); }
+    await sleep(120);
+  }
 }
 function getCode(fresh){
   let c=null; try{ c=localStorage.getItem(K.code); }catch(e){}
@@ -1583,6 +1627,7 @@ function startRemote(fresh){
       conn.send({type:"state", state:boothState()});
     });
     conn.on("data", d=>{
+      if(d && d.type==="wall"){ conn.isWall=true; log("Wall of fame connected"); if(![...R.conns].some(c=>c.open&&!c.isWall)) rSet("Ready: waiting for the remote phone","ok"); wallWelcome(conn, d.have||[]); return; }
       if(!d || d.type!=="shoot") return;
       const st=boothState();
       log("Phone remote press ("+st+")");
