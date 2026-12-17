@@ -110,12 +110,12 @@ details summary{cursor:pointer;color:var(--muted)}
           </select>
         </label>
         <label>Darkness <span id="darkVal"></span>
-          <input id="dark" type="range" min="1" max="10" value="6">
+          <input id="dark" type="range" min="1" max="10" value="9">
         </label>
       </div>
       <div class="row">
         <label>Brightness boost <span id="brightVal"></span>
-          <input id="bright" type="range" min="-30" max="60" value="20">
+          <input id="bright" type="range" min="-30" max="60" value="0">
         </label>
         <label><span>Flip print 180°</span>
           <select id="flip"><option value="0">No</option><option value="1">Yes</option></select>
@@ -166,7 +166,7 @@ details summary{cursor:pointer;color:var(--muted)}
       </label>
     </div>
     <label>Fade the backdrop on the print <span id="fadeVal"></span>
-      <input id="bdFade" type="range" min="0" max="80" value="40">
+      <input id="bdFade" type="range" min="0" max="80" value="25">
     </label>
     <p class="hint">Thermal paper turns busy scenes dark. Fading the backdrop keeps faces clear on the print; the saved colour photos keep the full backdrop.</p>
     <div id="segStatus" class="status warn">Loading the cut-out…</div>
@@ -314,7 +314,12 @@ const SAVE_IDS=["proto","dark","bright","flip","delay","facing","shots","cd","t1
 try{ const s=JSON.parse(localStorage.getItem(K.settings)||"{}"); for(const k of SAVE_IDS) if(s[k]!=null) $(k).value=s[k]; }catch(e){}
 for(const k of SAVE_IDS){ const el=$(k); if(el.tagName==="SELECT" && el.selectedIndex<0) el.selectedIndex=0; }
 // v2: random backdrops now change for every photo by default (earlier saves stored "each strip")
-try{ if(localStorage.getItem(K.settings+"V")!=="2"){ $("bdEvery").value="photo"; localStorage.setItem(K.settings+"V","2"); } }catch(e){} // old saved values that no longer exist
+try{ const v=localStorage.getItem(K.settings+"V");
+  if(v!=="2" && v!=="3") $("bdEvery").value="photo";
+  // v3: prints came out too faint; move the old starting values to darker ones (values someone tuned by hand are left alone)
+  if(v!=="3"){ if($("dark").value==="6") $("dark").value="9"; if($("bright").value==="20") $("bright").value="0"; if($("bdFade").value==="40") $("bdFade").value="25"; }
+  localStorage.setItem(K.settings+"V","3");
+}catch(e){} // old saved values that no longer exist
 function saveSettings(){ try{ const s={}; for(const k of SAVE_IDS) s[k]=$(k).value; localStorage.setItem(K.settings,JSON.stringify(s)); }catch(e){} }
 for(const k of SAVE_IDS) $(k).addEventListener("change", saveSettings);
 saveSettings();
@@ -584,7 +589,7 @@ function ditherCanvas(cv){
   for(let i=0;i<w*h;i++){
     let v = 0.299*d[i*4]+0.587*d[i*4+1]+0.114*d[i*4+2];
     v = 255*Math.pow(v/255, 1/(1+boost/100));          // lift midtones; thermal paper prints dark
-    v = (v-128)*1.15+128;                               // a little contrast
+    v = (v-128)*1.25+128;                               // extra contrast so faces stay crisp on thermal paper
     g[i]=v;
   }
   // Atkinson dithering: crisp, light, suits thermal heads
