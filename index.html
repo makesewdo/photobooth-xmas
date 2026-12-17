@@ -477,7 +477,9 @@ async function printClassic(rows){
   // the hotter (darker) the print, the slower the head moves: allow for it, so the printer isn't hung up on mid-strip
   const drain = Math.max(4000, Math.round(all.length*(14+dark*2.6)));
   log("Classic job sent ("+all.length+" rows), waiting "+drain+" ms for the printer to finish");
+  const me=P.job;
   await sleep(drain);
+  if(P.job!==me) return; // this job was cancelled and another has started: don't hang up on it
   try{ P.device.gatt.disconnect(); }catch(e){} // reconnect per job, like the vendor app
 }
 
@@ -526,6 +528,7 @@ function enqueuePrint(cv){ queue.push(cv); updateQueueInfo(); if(!queueRunning &
 // Drop every waiting strip and hang up on the printer (they're all still saved as strip copies)
 $("btnClearQueue").onclick=()=>{
   const n=queue.length; queue.length=0; queueStalled=false; P.paused=false;
+  P.job=0; if(jobCancel){ jobCancel(); jobCancel=null; }
   try{ if(P.device && P.device.gatt.connected) P.device.gatt.disconnect(); }catch(e){}
   log("Cleared "+n+" strip(s) from the print queue");
   setStatus(n ? "Print queue cleared ("+n+" strip"+(n===1?"":"s")+"). Tap Connect printer if it needs reconnecting." : "The print queue is already empty", n?"warn":"ok");
@@ -553,8 +556,13 @@ function updateQueueInfo(){
   if(queueStalled) return;
   if(P.device && waiting) $("pChip").textContent = waiting===1 ? "Printing 1 strip" : "Printing… "+waiting+" strips in the queue";
 }
+// Each print job gets an id; Clear print queue cancels the running one straight away
+let jobSeq=0, jobCancel=null;
 async function printCanvas(cv){
   const rows = toRows(cv);
+  const myJob=++jobSeq;
+  const cancelled=new Promise((_,rej)=>{ jobCancel=()=>rej(new Error("Cancelled")); });
+  cancelled.catch(()=>{});
   $("lastStrip").src = cv.toDataURL(); $("lastPanel").hidden=false;
   if(!P.device){ setStatus("Strip ready but no printer connected","warn"); return true; }
   printing=true; updateQueueInfo();
@@ -566,16 +574,18 @@ async function printCanvas(cv){
     if(P.kind==="mxw") job=printMxw(rows);
     else if(P.kind==="escpos"){ if(!P.esc) throw new Error("This printer is a cat printer; set Protocol to Auto-detect"); job=printEscPos(rows); }
     else { if(P.esc) throw new Error("This printer isn't a cat printer; set Protocol to Auto-detect or Receipt-style"); job=printClassic(rows); }
-    await withTimeout(job, 150000, "Printing took too long. The printer may have switched off");
+    P.job=myJob;
+    await Promise.race([withTimeout(job, 150000, "Printing took too long. The printer may have switched off"), cancelled]);
     setStatus("Printer ready ("+(P.device.name||"printer")+")","ok");
     return true;
   }catch(e){
+    if(e.message==="Cancelled"){ log("Print job cancelled"); try{ P.device.gatt.disconnect(); }catch(_){} P.paused=false; return false; }
     log("Print failed: "+e.message); setStatus("Print failed: "+e.message,"bad");
     try{ P.device.gatt.disconnect(); }catch(_){}
     P.paused=false;
     return false;
   }
-  finally{ printing=false; }
+  finally{ printing=false; if(P.job===myJob) jobCancel=null; }
 }
 
 /* ---------- image → 1-bit rows ---------- */
