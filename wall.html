@@ -226,6 +226,8 @@ async function loadSaved(){
 
 /* ---------- connection to the booth (PeerJS, like the phone remote) ---------- */
 let peer=null, conn=null, code=null, retryTimer=null;
+// names of strips cleared from this wall: told to the booth as "already have", and ignored if they arrive anyway
+let cleared=new Set(); try{ cleared=new Set(JSON.parse(localStorage.getItem("xmasWallCleared")||"[]")); }catch(e){}
 function setConn(text, kind){ $("connText").textContent=text; $("dot").className=kind||""; }
 function scheduleRetry(){ clearTimeout(retryTimer); retryTimer=setTimeout(connect, 5000); }
 function connect(){
@@ -252,13 +254,13 @@ async function openConn(){
     if(conn!==c) return;
     setConn("Connected to booth "+code+" ✓","ok");
     // tell the booth this is a wall, and which strips we already have, so it only sends the missing ones
-    c.send({ type:"wall", have: items.map(i=>i.name) });
+    c.send({ type:"wall", have: items.map(i=>i.name).concat([...cleared]) });
   });
   c.on("data", async d=>{
     if(!d) return;
     if(d.type==="wallTitle"){ if(d.t1) $("title").textContent=d.t1; $("sub").textContent=d.t2||""; try{ localStorage.setItem("xmasWallTitle",JSON.stringify([d.t1,d.t2])); }catch(e){} layout(); }
     if(d.type==="strip" && d.name && d.data){
-      if(items.some(i=>i.name===d.name)) return;
+      if(items.some(i=>i.name===d.name) || cleared.has(d.name)) return;
       const blob=new Blob([d.data],{type:"image/jpeg"});
       try{ await dbPut({ name:d.name, blob, t:d.t||Date.now() }); }catch(e){}
       addStrip(d.name, blob, !d.history);
@@ -283,8 +285,10 @@ $("btnClear").onclick=()=>{ $("clearConfirm").hidden=false; };
 $("btnClearNo").onclick=()=>{ $("clearConfirm").hidden=true; };
 $("btnClearYes").onclick=async()=>{
   $("clearConfirm").hidden=true;
+  for(const it of items) cleared.add(it.name);
+  try{ localStorage.setItem("xmasWallCleared", JSON.stringify([...cleared])); }catch(e){}
   await dbClear(); for(const it of items) it.el.remove(); items.length=0; spotQueue.length=0; layout();
-  setConn("Wall cleared. Strips the booth still holds come back when you reconnect.", conn&&conn.open?"ok":"");
+  setConn("Wall cleared. Those strips won't come back; new ones still appear.", conn&&conn.open?"ok":"");
 };
 
 /* ---------- hide the controls and cursor when idle; keep the screen on ---------- */

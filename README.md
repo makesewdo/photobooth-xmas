@@ -24,7 +24,7 @@ Everything else (printer protocols, print queue with timeouts and resume, Indexe
 A snowy night scene for a TV or projector, headed with the strip's own text ("Merry Christmas / FROM THE EI TEAM"). It connects to the booth with the same 4-digit code as the phone remote. Each new colour strip appears big in the middle ("Just taken!") for a few seconds, then gets taped on somewhere across the scene at a random angle, in the emptiest spot it can find. Strips overlap a little once the board fills up, and shrink in steps as more arrive.
 
 - The booth sends strips at 640 px wide. A wall that connects late, or reconnects, is sent every kept strip it doesn't have yet.
-- The wall keeps its own copy of the strips in its browser, so a reload keeps them. **Clear the wall…** starts afresh.
+- The wall keeps its own copy of the strips in its browser, so a reload keeps them. **Clear the wall…** starts afresh, and cleared strips never come back, even if the booth still holds them.
 - **Show** limits the wall to the latest 40, 24 or 12 strips if it gets crowded.
 - The controls and cursor hide after 5 seconds without mouse movement, and the screen is kept awake.
 
