@@ -41,6 +41,11 @@ input[type=range]{padding:0}
 .ok{color:var(--green)} .bad{color:var(--red)} .warn{color:var(--gold)}
 #log{font:12px/1.4 ui-monospace,monospace;color:var(--muted);max-height:140px;overflow:auto;white-space:pre-wrap;margin:0}
 details summary{cursor:pointer;color:var(--muted)}
+.pcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}
+.pcard{border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px;background:var(--night)}
+.pcard h3{margin:0;font:700 1rem var(--body)}
+.panel>label,.pcard>label{flex:none}
+button.linkish{background:none;padding:4px 0;color:var(--muted);font-weight:500;font-size:.9rem;text-align:left;text-decoration:underline}
 #lastStrip{max-width:192px;image-rendering:pixelated;border:1px solid var(--line);background:#fff}
 
 /* Backdrop tiles (setup gallery and the guest picker on the booth screen) */
@@ -92,13 +97,37 @@ details summary{cursor:pointer;color:var(--muted)}
     <label><span>Print strips</span>
       <select id="printOn"><option value="1">On: print every strip</option><option value="0">Off: just take and save photos</option></select>
     </label>
-    <div class="row">
-      <button id="btnConnect" class="primary">Connect printer</button>
-      <button id="btnConnectAll">Can't see it? Show all Bluetooth devices</button>
-      <button id="btnTest" disabled>Test print</button>
-      <button id="btnClearQueue">Clear print queue</button>
+    <p class="hint">Connect one printer, or two to print twice as fast: each strip goes to whichever printer is free. Turn each printer on and close its app (Fun Print, Tiny Print) so it isn't holding the connection.</p>
+    <div class="pcards">
+    <div class="pcard">
+      <h3>Printer 1</h3>
+      <div class="row">
+        <button id="btnConnect0" class="primary">Connect printer 1</button>
+        <button id="btnTest0" disabled>Test print</button>
+        <button id="btnForget0">Disconnect</button>
+      </div>
+      <button id="btnConnectAll0" class="linkish">Can't see it? Show all Bluetooth devices</button>
+      <div id="pStatus0" class="status">Not connected</div>
+      <label>Darkness <span id="dark0Val"></span>
+        <input id="dark0" type="range" min="1" max="10" value="7">
+      </label>
     </div>
-    <div id="pStatus" class="status">Not connected. Turn the printer on, and close Fun Print so it isn't holding the connection.</div>
+    <div class="pcard">
+      <h3>Printer 2</h3>
+      <div class="row">
+        <button id="btnConnect1" class="primary">Connect printer 2</button>
+        <button id="btnTest1" disabled>Test print</button>
+        <button id="btnForget1">Disconnect</button>
+      </div>
+      <button id="btnConnectAll1" class="linkish">Can't see it? Show all Bluetooth devices</button>
+      <div id="pStatus1" class="status">Not connected</div>
+      <label>Darkness <span id="dark1Val"></span>
+        <input id="dark1" type="range" min="1" max="10" value="7">
+      </label>
+    </div>
+    </div>
+    <div class="row"><button id="btnClearQueue">Clear print queue</button></div>
+    <div id="pStatus" class="status">No printer connected yet.</div>
     <details>
       <summary>Printer settings</summary>
       <div class="row" style="margin-top:10px">
@@ -109,9 +138,6 @@ details summary{cursor:pointer;color:var(--muted)}
             <option value="mxw">Cat printer, newer (MXW01)</option>
             <option value="escpos">Receipt-style printer (ESC/POS)</option>
           </select>
-        </label>
-        <label>Darkness <span id="darkVal"></span>
-          <input id="dark" type="range" min="1" max="10" value="9">
         </label>
       </div>
       <div class="row">
@@ -317,21 +343,23 @@ function setStatus(msg, cls){ const el=$("pStatus"); el.textContent=msg; el.clas
 function mkCanvas(w,h){ const c=document.createElement("canvas"); c.width=Math.max(1,Math.round(w)); c.height=Math.max(1,Math.round(h)); return c; }
 
 /* ---------- saved settings ---------- */
-const SAVE_IDS=["proto","dark","bright","flip","delay","facing","shots","cd","t1","t2","t3","saveColour","beep","printOn","wave","waveSens","autoSave","zoom","bdMode","bdSeed","bdEvery","bdGuest","bdFade","saveStrips","inkCap"];
-try{ const s=JSON.parse(localStorage.getItem(K.settings)||"{}"); for(const k of SAVE_IDS) if(s[k]!=null) $(k).value=s[k]; }catch(e){}
+const SAVE_IDS=["proto","dark0","dark1","bright","flip","delay","facing","shots","cd","t1","t2","t3","saveColour","beep","printOn","wave","waveSens","autoSave","zoom","bdMode","bdSeed","bdEvery","bdGuest","bdFade","saveStrips","inkCap"];
+try{ const s=JSON.parse(localStorage.getItem(K.settings)||"{}"); for(const k of SAVE_IDS) if(s[k]!=null) $(k).value=s[k];
+  if(s.dark!=null && s.dark0==null){ $("dark0").value=s.dark; $("dark1").value=s.dark; } // one printer before: both start from its darkness
+}catch(e){}
 for(const k of SAVE_IDS){ const el=$(k); if(el.tagName==="SELECT" && el.selectedIndex<0) el.selectedIndex=0; }
 // v2: random backdrops now change for every photo by default (earlier saves stored "each strip")
 try{ const v=localStorage.getItem(K.settings+"V");
   if(v!=="2" && v!=="3") $("bdEvery").value="photo";
   // v3: prints came out too faint; move the old starting values to darker ones (values someone tuned by hand are left alone)
-  if(v!=="3"){ if($("dark").value==="6") $("dark").value="9"; if($("bright").value==="20") $("bright").value="0"; if($("bdFade").value==="40") $("bdFade").value="25"; }
+  if(v!=="3"){ if($("dark0").value==="6") $("dark0").value="9"; if($("bright").value==="20") $("bright").value="0"; if($("bdFade").value==="40") $("bdFade").value="25"; }
   localStorage.setItem(K.settings+"V","3");
 }catch(e){} // old saved values that no longer exist
 function saveSettings(){ try{ const s={}; for(const k of SAVE_IDS) s[k]=$(k).value; localStorage.setItem(K.settings,JSON.stringify(s)); }catch(e){} }
 for(const k of SAVE_IDS) $(k).addEventListener("change", saveSettings);
 saveSettings();
-const showVals=()=>{ $("capVal").textContent=$("inkCap").value+"%"; $("darkVal").textContent=$("dark").value; $("brightVal").textContent=$("bright").value; $("fadeVal").textContent=$("bdFade").value+"%"; };
-for(const k of ["dark","bright","bdFade","inkCap"]) $(k).addEventListener("input",showVals);
+const showVals=()=>{ $("capVal").textContent=$("inkCap").value+"%"; $("dark0Val").textContent=$("dark0").value; $("dark1Val").textContent=$("dark1").value; $("brightVal").textContent=$("bright").value; $("fadeVal").textContent=$("bdFade").value+"%"; };
+for(const k of ["dark0","dark1","bright","bdFade","inkCap"]) $(k).addEventListener("input",showVals);
 showVals();
 
 /* ---------- protocol helpers ---------- */
@@ -348,21 +376,31 @@ const mf = (cmd,p)=>frame(0x22,0x21,cmd,p);  // MXW01 family
 function concat(arrs){ let n=0; for(const a of arrs) n+=a.length; const o=new Uint8Array(n); let i=0; for(const a of arrs){ o.set(a,i); i+=a.length; } return o; }
 const hex = a => Array.from(a.slice(0,24),b=>b.toString(16).padStart(2,"0")).join(" ");
 
-/* ---------- printer connection ---------- */
-const P = { device:null, ch1:null, ch2:null, ch3:null, kind:null, listeners:[], paused:false };
-
-function onNotify(e){
-  const v=new Uint8Array(e.target.value.buffer);
-  log("← "+hex(v));
-  if(v[0]===0x51 && v[1]===0x78 && v[2]===0xAE) P.paused = !!(v[6] & 0x10); // classic flow control
-  for(const l of P.listeners.slice()) l(v);
+/* ---------- printers (up to two, printing side by side) ---------- */
+// Each printer keeps its own connection, channels and settings. One shared queue hands every strip to whichever
+// printer is free; if one fails, its strip goes back to the front of the queue for the other.
+function makePrinter(i){
+  const pr={ i, label:"Printer "+(i+1), device:null, ch1:null, ch2:null, ch3:null, kind:null, esc:false,
+    listeners:[], paused:false, busy:false, down:false, job:0, cancel:null, cancelled:false };
+  pr.onNotify=e=>{
+    const v=new Uint8Array(e.target.value.buffer);
+    log(pr.label+" ← "+hex(v));
+    if(v[0]===0x51 && v[1]===0x78 && v[2]===0xAE) pr.paused = !!(v[6] & 0x10); // classic flow control
+    for(const l of pr.listeners.slice()) l(v);
+  };
+  return pr;
 }
-function waitFor(pred, ms){
+const PRS=[makePrinter(0), makePrinter(1)];
+const prName = pr => (pr.device && pr.device.name) ? pr.device.name+" ("+pr.label+")" : pr.label;
+const anyPrinting = ()=>PRS.some(p=>p.busy);
+function prStatus(pr, msg, cls){ const el=$("pStatus"+pr.i); el.textContent=msg; el.className="status "+(cls||""); updateQueueInfo(); }
+
+function waitFor(pr, pred, ms){
   return new Promise(res=>{
     const l = v=>{ if(pred(v)){ done(v); } };
     const t = setTimeout(()=>done(null), ms);
-    function done(v){ clearTimeout(t); P.listeners=P.listeners.filter(x=>x!==l); res(v); }
-    P.listeners.push(l);
+    function done(v){ clearTimeout(t); pr.listeners=pr.listeners.filter(x=>x!==l); res(v); }
+    pr.listeners.push(l);
   });
 }
 // A busy phone can make a single Bluetooth send fail ("operation in progress"): wait a moment and try again
@@ -378,9 +416,9 @@ async function write(ch, data){
     }
   }
 }
-async function writeChunked(ch, data, size, delay){
+async function writeChunked(pr, ch, data, size, delay){
   for(let i=0;i<data.length;i+=size){
-    let guard=0; while(P.paused && guard++<300) await sleep(20);
+    let guard=0; while(pr.paused && guard++<300) await sleep(20);
     await write(ch, data.slice(i,i+size));
     await sleep(delay);
   }
@@ -397,57 +435,60 @@ async function dumpServices(server){
     }
   }catch(e){ log("Service list failed: "+e.message); }
 }
-async function gattConnect(){
-  const server = await P.device.gatt.connect();
+async function gattConnect(pr){
+  const server = await pr.device.gatt.connect();
   let svc=null;
   try{ svc = await server.getPrimaryService(0xae30); }catch(e){ try{ svc = await server.getPrimaryService(0xaf30); }catch(_){} }
   if(svc){
-    P.esc=false;
-    P.ch1 = await svc.getCharacteristic(0xae01);
-    P.ch2 = await svc.getCharacteristic(0xae02);
-    try{ P.ch3 = await svc.getCharacteristic(0xae03); }catch(e){ P.ch3=null; }
+    pr.esc=false;
+    pr.ch1 = await svc.getCharacteristic(0xae01);
+    pr.ch2 = await svc.getCharacteristic(0xae02);
+    try{ pr.ch3 = await svc.getCharacteristic(0xae03); }catch(e){ pr.ch3=null; }
   } else {
     // Not a cat printer: find the first writable characteristic (and a notify one if there is one)
     await dumpServices(server);
-    P.esc=true; P.ch1=null; P.ch2=null; P.ch3=null;
+    pr.esc=true; pr.ch1=null; pr.ch2=null; pr.ch3=null;
     for(const sv of await server.getPrimaryServices()){
       for(const c of await sv.getCharacteristics()){
-        if(!P.ch1 && (c.properties.writeWithoutResponse||c.properties.write)) P.ch1=c;
-        if(!P.ch2 && c.properties.notify) P.ch2=c;
+        if(!pr.ch1 && (c.properties.writeWithoutResponse||c.properties.write)) pr.ch1=c;
+        if(!pr.ch2 && c.properties.notify) pr.ch2=c;
       }
-      if(P.ch1) break;
+      if(pr.ch1) break;
     }
-    if(!P.ch1) throw new Error("No writable channel found on this printer");
+    if(!pr.ch1) throw new Error("No writable channel found on this printer");
   }
-  if(P.ch2){
-    try{ await P.ch2.startNotifications(); }catch(e){}
-    P.ch2.removeEventListener("characteristicvaluechanged", onNotify);
-    P.ch2.addEventListener("characteristicvaluechanged", onNotify);
+  if(pr.ch2){
+    try{ await pr.ch2.startNotifications(); }catch(e){}
+    pr.ch2.removeEventListener("characteristicvaluechanged", pr.onNotify);
+    pr.ch2.addEventListener("characteristicvaluechanged", pr.onNotify);
   }
 }
 function withTimeout(promise, ms, msg){
   let t; return Promise.race([promise, new Promise((_,rej)=>{ t=setTimeout(()=>rej(new Error(msg)), ms); })]).finally(()=>clearTimeout(t));
 }
-async function ensureConnected(){
-  if(!P.device) throw new Error("No printer chosen yet");
-  if(!P.device.gatt.connected){
-    log("Reconnecting…");
-    await withTimeout(gattConnect(), 12000, "Printer didn't answer. Is it switched on and charged?");
+async function ensureConnected(pr){
+  if(!pr.device) throw new Error("No printer chosen yet");
+  if(!pr.device.gatt.connected){
+    log(pr.label+": reconnecting…");
+    await withTimeout(gattConnect(pr), 12000, "Printer didn't answer. Is it switched on and charged?");
     await sleep(300);
   }
 }
-async function detectKind(){
+async function detectKind(pr){
   const pref=$("proto").value;
   if(pref!=="auto") return pref;
-  if(P.esc) return "escpos";
-  if(/^MXW/i.test(P.device.name||"")) return "mxw";
-  if(P.ch3){
+  if(pr.esc) return "escpos";
+  if(/^MXW/i.test(pr.device.name||"")) return "mxw";
+  if(pr.ch3){
     // Ask for status the MXW01 way; only MXW01-family firmware answers with a 22 21 frame.
-    const wait = waitFor(v=>v[0]===0x22&&v[1]===0x21, 1500);
-    await write(P.ch1, mf(0xA1,[0x00]));
+    const wait = waitFor(pr, v=>v[0]===0x22&&v[1]===0x21, 1500);
+    await write(pr.ch1, mf(0xA1,[0x00]));
     if(await wait) return "mxw";
   }
   return "classic";
+}
+function savePrinters(){
+  try{ localStorage.setItem(K.printer, JSON.stringify(PRS.map(p=>p.device ? {id:p.device.id, name:p.device.name, kind:p.kind} : null))); }catch(e){}
 }
 
 // Only list likely printers: cat-printer services, or names these printers use. "Show all" lists everything.
@@ -455,30 +496,44 @@ const PRINTER_FILTERS=[
   {services:[0xae30]},{services:[0xaf30]},
   ...["MXW","MX","GB0","GT0","YT0","C9","C1","X5","X6","X7","X8","PT","T02","M02","MPT","Printer","PRINTER","BlueTooth Printer","Mini"].map(p=>({namePrefix:p})),
 ];
-let connectAll=false;
-$("btnConnectAll").onclick=()=>{ connectAll=true; $("btnConnect").onclick().finally(()=>{ connectAll=false; }); };
-$("btnConnect").onclick = async ()=>{
-  if(!navigator.bluetooth){ setStatus("This browser can't use Bluetooth. Open the page in Chrome on Android over https.","bad"); return; }
+async function connectPrinter(pr, all){
+  if(!navigator.bluetooth){ prStatus(pr,"This browser can't use Bluetooth. Open the page in Chrome on Android over https.","bad"); return; }
   try{
-    setStatus(connectAll ? "Choose your printer in the list (all Bluetooth devices)…" : "Choose your printer in the list. Only likely printers are shown…");
-    P.device = await navigator.bluetooth.requestDevice(connectAll ? { acceptAllDevices:true, optionalServices:OPT_SERVICES } : { filters:PRINTER_FILTERS, optionalServices:OPT_SERVICES });
-    P.device.addEventListener("gattserverdisconnected", ()=>log("Printer disconnected (normal between prints)"));
-    await gattConnect();
-    P.kind = await detectKind();
-    try{ localStorage.setItem(K.printer, JSON.stringify({id:P.device.id, name:P.device.name, kind:P.kind})); }catch(e){}
-    log("Device: "+(P.device.name||"?")+" · protocol: "+P.kind);
-    setStatus("Connected to "+(P.device.name||"printer")+" ("+kindName(P.kind)+" protocol)","ok");
-    $("btnTest").disabled=false;
-    if(queue.length){ log("Resuming "+queue.length+" waiting strip(s)"); queueStalled=false; runQueue(); }
-  }catch(e){ log("Connect failed: "+e.message); setStatus("Couldn't connect: "+e.message+". Check the printer is on and Fun Print is closed, then try again.","bad"); }
-};
+    prStatus(pr, all ? "Choose this printer in the list (all Bluetooth devices)…" : "Choose this printer in the list. Only likely printers are shown…");
+    const dev = await navigator.bluetooth.requestDevice(all ? { acceptAllDevices:true, optionalServices:OPT_SERVICES } : { filters:PRINTER_FILTERS, optionalServices:OPT_SERVICES });
+    const other=PRS.find(p=>p!==pr && p.device && p.device.id===dev.id);
+    if(other){ prStatus(pr,"That printer is already connected as "+other.label+". Pick the other one.","bad"); return; }
+    if(pr.device && pr.device.id!==dev.id){ try{ pr.device.gatt.disconnect(); }catch(e){} }
+    pr.device=dev;
+    dev.addEventListener("gattserverdisconnected", ()=>log(pr.label+" disconnected (normal between prints)"));
+    await gattConnect(pr);
+    pr.kind = await detectKind(pr);
+    pr.down=false; savePrinters();
+    log(pr.label+": "+(dev.name||"?")+" · protocol: "+pr.kind);
+    prStatus(pr,"Connected to "+(dev.name||"printer")+" ("+kindName(pr.kind)+" protocol)","ok");
+    $("btnTest"+pr.i).disabled=false;
+    if(queue.length) log("Resuming "+queue.length+" waiting strip(s)");
+    pump();
+  }catch(e){ log(pr.label+" connect failed: "+e.message); prStatus(pr,"Couldn't connect: "+e.message+". Check the printer is on and its app is closed, then try again.","bad"); }
+}
+for(const pr of PRS){
+  $("btnConnect"+pr.i).onclick=()=>connectPrinter(pr,false);
+  $("btnConnectAll"+pr.i).onclick=()=>connectPrinter(pr,true);
+  $("btnForget"+pr.i).onclick=()=>{
+    if(pr.busy){ prStatus(pr,"Wait for this strip to finish, or tap Clear print queue first.","warn"); return; }
+    try{ pr.device && pr.device.gatt.disconnect(); }catch(e){}
+    pr.device=null; pr.kind=null; pr.down=false; savePrinters();
+    $("btnTest"+pr.i).disabled=true; prStatus(pr,"Not connected","");
+  };
+}
 
 /* ---------- print jobs ---------- */
 const kindName = k => k==="mxw" ? "MXW01" : k==="escpos" ? "receipt-style" : "classic";
 function blankRows(n){ return Array.from({length:n},()=>new Uint8Array(BPR)); }
+const darkOf = pr => +$("dark"+pr.i).value;
 
-async function printClassic(rows){
-  const dark=+$("dark").value, delay=+$("delay").value;
+async function printClassic(pr, rows){
+  const dark=darkOf(pr), delay=+$("delay").value;
   const energy = Math.round(0x1800 + (dark-1)*(0xB000-0x1800)/9);
   const lStart=[0xAA,0x55,0x17,0x38,0x44,0x5F,0x5F,0x5F,0x44,0x38,0x2C];
   const lEnd  =[0xAA,0x55,0x17,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x17];
@@ -489,33 +544,33 @@ async function printClassic(rows){
     ...all.map(r=>cf(0xA2,r)),
     cf(0xA6,lEnd)
   ];
-  await writeChunked(P.ch1, concat(frames), 200, delay);
+  await writeChunked(pr, pr.ch1, concat(frames), 200, delay);
   // the hotter (darker) the print, the slower the head moves: allow for it, so the printer isn't hung up on mid-strip
   const drain = Math.max(4000, Math.round(all.length*(14+dark*2.6)));
-  log("Classic job sent ("+all.length+" rows), waiting "+drain+" ms for the printer to finish");
-  const me=P.job;
+  log(pr.label+": classic job sent ("+all.length+" rows), waiting "+drain+" ms for it to finish");
+  const me=pr.job;
   await sleep(drain);
-  if(P.job!==me) return; // this job was cancelled and another has started: don't hang up on it
-  try{ P.device.gatt.disconnect(); }catch(e){} // reconnect per job, like the vendor app
+  if(pr.job!==me) return; // this job was cancelled and another has started: don't hang up on it
+  try{ pr.device.gatt.disconnect(); }catch(e){} // reconnect per job, like the vendor app
 }
 
-async function printMxw(rows){
-  if(!P.ch3) throw new Error("MXW01 data channel (AE03) not found. Try the Classic protocol in printer settings.");
-  const dark=+$("dark").value;
+async function printMxw(pr, rows){
+  if(!pr.ch3) throw new Error("MXW01 data channel (AE03) not found. Try the Classic protocol in printer settings.");
+  const dark=darkOf(pr);
   const all=[...rows, ...blankRows(100)];
-  await write(P.ch1, mf(0xA2,[Math.round(dark*10)])); await sleep(60);   // print intensity
-  const ack = waitFor(v=>v[0]===0x22&&v[1]===0x21&&v[2]===0xA9, 3000);
-  await write(P.ch1, mf(0xA9,[all.length&0xff, all.length>>8, 0x30, 0x00])); // print request: lines, 0x30, 1bpp
+  await write(pr.ch1, mf(0xA2,[Math.round(dark*10)])); await sleep(60);   // print intensity
+  const ack = waitFor(pr, v=>v[0]===0x22&&v[1]===0x21&&v[2]===0xA9, 3000);
+  await write(pr.ch1, mf(0xA9,[all.length&0xff, all.length>>8, 0x30, 0x00])); // print request: lines, 0x30, 1bpp
   const a = await ack;
-  if(!a) log("No print-request reply; sending anyway");
+  if(!a) log(pr.label+": no print-request reply; sending anyway");
   else if(a[6]===0x01) throw new Error("Printer refused the job (out of paper, lid open or battery low?)");
-  await writeChunked(P.ch3, concat(all), 180, Math.max(8, +$("delay").value/2));
-  const done = waitFor(v=>v[0]===0x22&&v[1]===0x21&&v[2]===0xAA, 60000);
-  await write(P.ch1, mf(0xAD,[0x00])); // flush
-  if(!await done) log("No print-complete reply within 60 s");
+  await writeChunked(pr, pr.ch3, concat(all), 180, Math.max(8, +$("delay").value/2));
+  const done = waitFor(pr, v=>v[0]===0x22&&v[1]===0x21&&v[2]===0xAA, 60000);
+  await write(pr.ch1, mf(0xAD,[0x00])); // flush
+  if(!await done) log(pr.label+": no print-complete reply within 60 s");
 }
 
-async function printEscPos(rows){
+async function printEscPos(pr, rows){
   const delay=+$("delay").value;
   // ESC/POS raster: bit 7 is the leftmost dot, so mirror our LSB-first rows
   const rev=b=>{ let r=0; for(let i=0;i<8;i++) if(b&(1<<i)) r|=1<<(7-i); return r; };
@@ -527,81 +582,90 @@ async function printEscPos(rows){
   }
   parts.push(Uint8Array.from([0x1b,0x64,0x05])); // feed 5 lines
   const data=concat(parts);
-  const size=P.ch1.properties.writeWithoutResponse?120:100;
+  const size=pr.ch1.properties.writeWithoutResponse?120:100;
   for(let i=0;i<data.length;i+=size){
-    const chunk=data.slice(i,i+size);
-    if(P.ch1.properties.writeWithoutResponse) await P.ch1.writeValueWithoutResponse(chunk); else await P.ch1.writeValue(chunk);
+    await write(pr.ch1, data.slice(i,i+size));
     await sleep(delay);
   }
   await sleep(Math.max(2000, rows.length*6));
 }
 
-let printing=false;
+/* ---------- the shared queue ---------- */
+// Strips wait here; each goes to whichever connected printer is free, so the booth keeps taking photos meanwhile
 const queue=[];
-// Strips wait here and print one after another, so the booth can keep taking photos meanwhile
-let queueRunning=false, queueStalled=false;
-function enqueuePrint(cv){ queue.push(cv); updateQueueInfo(); if(!queueRunning && !queueStalled) runQueue(); }
-// Drop every waiting strip and hang up on the printer (they're all still saved as strip copies)
-$("btnClearQueue").onclick=()=>{
-  const n=queue.length; queue.length=0; queueStalled=false; P.paused=false;
-  P.job=0; if(jobCancel){ jobCancel(); jobCancel=null; }
-  try{ if(P.device && P.device.gatt.connected) P.device.gatt.disconnect(); }catch(e){}
-  log("Cleared "+n+" strip(s) from the print queue");
-  setStatus(n ? "Print queue cleared ("+n+" strip"+(n===1?"":"s")+"). Tap Connect printer if it needs reconnecting." : "The print queue is already empty", n?"warn":"ok");
-};
-async function runQueue(){
-  if(queueRunning) return; queueRunning=true; queueStalled=false;
-  try{
-    while(queue.length){
-      const cv=queue[0]; updateQueueInfo();
-      const ok=await printCanvas(cv);
-      if(queue[0]!==cv) continue; // the queue was cleared meanwhile
-      if(ok) queue.shift();
-      else {
-        // keep the strip; wait for the printer to be reconnected
-        queueStalled=true;
-        setStatus("Printer not responding: "+queue.length+" strip"+(queue.length===1?"":"s")+" waiting. Check it's on, then tap Connect printer.","bad");
-        $("pChip").textContent="Printer problem: "+queue.length+" waiting";
-        break;
-      }
-    }
-  } finally { queueRunning=false; updateQueueInfo(); }
+function enqueuePrint(cv){
+  $("lastStrip").src = cv.toDataURL(); $("lastPanel").hidden=false;
+  if(!PRS.some(p=>p.device)){ setStatus("Strip ready but no printer connected","warn"); return; }
+  queue.push(cv); pump();
+}
+// Hand waiting strips to free printers
+function pump(){
+  for(const pr of PRS){
+    if(!queue.length) break;
+    if(!pr.device || pr.down || pr.busy) continue;
+    runJob(pr, queue.shift(), false);
+  }
+  updateQueueInfo();
+}
+async function runJob(pr, cv, test){
+  pr.busy=true; pr.cancelled=false; updateQueueInfo();
+  const ok=await printOn(pr, cv);
+  pr.busy=false;
+  if(!ok && !pr.cancelled){
+    pr.down=true;
+    if(!test){ queue.unshift(cv); log(pr.label+" failed; its strip goes back to the queue for the other printer"); }
+    prStatus(pr, prName(pr)+" isn't responding. Check it's on with paper, then tap Connect.","bad");
+  }
+  pump();
 }
 function updateQueueInfo(){
-  const waiting=queue.length; // the strip being printed is still the first one in the queue
-  if(queueStalled) return;
-  if(P.device && waiting) $("pChip").textContent = waiting===1 ? "Printing 1 strip" : "Printing… "+waiting+" strips in the queue";
+  const busy=PRS.filter(p=>p.busy).length, waiting=queue.length, connected=PRS.filter(p=>p.device), up=connected.filter(p=>!p.down);
+  let msg="", cls="ok";
+  if(!connected.length) return;
+  if(!up.length && (waiting||busy)){ msg="Printer problem: "+waiting+" strip"+(waiting===1?"":"s")+" waiting. Check the printers, then tap Connect."; cls="bad"; }
+  else if(busy||waiting){ msg="Printing "+busy+" strip"+(busy===1?"":"s")+(waiting?" · "+waiting+" waiting":""); cls="warn"; }
+  else msg=up.length===2 ? "Both printers ready" : "Printer ready ("+up.map(prName).join(", ")+")";
+  if(connected.length>up.length && up.length) msg+=" · "+connected.filter(p=>p.down).map(p=>p.label).join(", ")+" needs attention";
+  const el=$("pStatus"); el.textContent=msg; el.className="status "+cls; $("pChip").textContent=msg;
 }
-// Each print job gets an id; Clear print queue cancels the running one straight away
-let jobSeq=0, jobCancel=null;
-async function printCanvas(cv){
+// Drop every waiting strip and stop both printers at once (they're all still saved as strip copies)
+$("btnClearQueue").onclick=()=>{
+  const n=queue.length+PRS.filter(p=>p.busy).length; queue.length=0;
+  for(const pr of PRS){
+    pr.paused=false; pr.down=false;
+    if(pr.busy){ pr.cancelled=true; pr.job=0; if(pr.cancel){ pr.cancel(); pr.cancel=null; } }
+    try{ if(pr.device && pr.device.gatt.connected) pr.device.gatt.disconnect(); }catch(e){}
+  }
+  log("Cleared "+n+" strip(s) from the print queue");
+  setStatus(n ? "Print queue cleared ("+n+" strip"+(n===1?"":"s")+"). Reconnect a printer if it needs it." : "The print queue is already empty", n?"warn":"ok");
+};
+// Print one strip on one printer. Clear print queue cancels it straight away.
+let jobSeq=0;
+async function printOn(pr, cv){
   const rows = toRows(cv);
   const myJob=++jobSeq;
-  const cancelled=new Promise((_,rej)=>{ jobCancel=()=>rej(new Error("Cancelled")); });
+  const cancelled=new Promise((_,rej)=>{ pr.cancel=()=>rej(new Error("Cancelled")); });
   cancelled.catch(()=>{});
-  $("lastStrip").src = cv.toDataURL(); $("lastPanel").hidden=false;
-  if(!P.device){ setStatus("Strip ready but no printer connected","warn"); return true; }
-  printing=true; updateQueueInfo();
   try{
-    await ensureConnected();
-    if(!P.kind) P.kind = await detectKind();
-    setStatus("Printing…","warn");
+    await ensureConnected(pr);
+    if(!pr.kind) pr.kind = await detectKind(pr);
+    prStatus(pr,"Printing…","warn");
     let job;
-    if(P.kind==="mxw") job=printMxw(rows);
-    else if(P.kind==="escpos"){ if(!P.esc) throw new Error("This printer is a cat printer; set Protocol to Auto-detect"); job=printEscPos(rows); }
-    else { if(P.esc) throw new Error("This printer isn't a cat printer; set Protocol to Auto-detect or Receipt-style"); job=printClassic(rows); }
-    P.job=myJob;
+    if(pr.kind==="mxw") job=printMxw(pr, rows);
+    else if(pr.kind==="escpos"){ if(!pr.esc) throw new Error("This printer is a cat printer; set Protocol to Auto-detect"); job=printEscPos(pr, rows); }
+    else { if(pr.esc) throw new Error("This printer isn't a cat printer; set Protocol to Auto-detect or Receipt-style"); job=printClassic(pr, rows); }
+    pr.job=myJob;
     await Promise.race([withTimeout(job, 150000, "Printing took too long. The printer may have switched off"), cancelled]);
-    setStatus("Printer ready ("+(P.device.name||"printer")+")","ok");
+    prStatus(pr,"Ready ("+(pr.device.name||"printer")+")","ok");
     return true;
   }catch(e){
-    if(e.message==="Cancelled"){ log("Print job cancelled"); try{ P.device.gatt.disconnect(); }catch(_){} P.paused=false; return false; }
-    log("Print failed: "+e.message); setStatus("Print failed: "+e.message,"bad");
-    try{ P.device.gatt.disconnect(); }catch(_){}
-    P.paused=false;
+    try{ pr.device.gatt.disconnect(); }catch(_){}
+    pr.paused=false;
+    if(e.message==="Cancelled"){ log(pr.label+": print job cancelled"); prStatus(pr,"Stopped. Ready when reconnected.","warn"); return false; }
+    log(pr.label+" print failed: "+e.message); prStatus(pr,"Print failed: "+e.message,"bad");
     return false;
   }
-  finally{ printing=false; if(P.job===myJob) jobCancel=null; }
+  finally{ pr.cancel=null; }
 }
 
 /* ---------- image → 1-bit rows ---------- */
@@ -1401,7 +1465,7 @@ function tick(){
   const bd=activeBd();
   if(!bd || !SEG.ready){ drawCrop(viewCtx,view.width,view.height); return; }
   if(live.busy) return;
-  if(printing){ const t=performance.now(); if(t-(live.lastT||0)<160) return; live.lastT=t; } // leave the phone free to feed the printer
+  if(anyPrinting()){ const t=performance.now(); if(t-(live.lastT||0)<160) return; live.lastT=t; } // leave the phone free to feed the printer
   live.busy=true;
   liveStep(bd).catch(e=>{ if(++live.fails===5) log("Live cut-out keeps failing: "+e.message); drawCrop(viewCtx,view.width,view.height); }).finally(()=>{ live.busy=false; });
 }
@@ -1426,7 +1490,7 @@ $("btnStart").onclick = async ()=>{
     $("booth").hidden=false; $("setup").hidden=true; document.body.classList.add("booth-on");
     try{ await document.documentElement.requestFullscreen?.(); }catch(e){}
     await startCamera(); keepAwake(); startRender();
-    if(!P.device) setStatus("No printer connected: photos will be taken but not printed","warn");
+    if(!PRS.some(p=>p.device)) setStatus("No printer connected: photos will be taken but not printed","warn");
     fontsReady();
     idle();
   }catch(e){ log("Camera failed: "+e.message); alertBack("Camera couldn't start: "+e.message); }
@@ -1446,7 +1510,7 @@ exitBtn.addEventListener("click", e=>e.stopPropagation());
 exitBtn.addEventListener("pointerdown", e=>{ e.stopPropagation(); exitBtn.textContent="Keep holding…"; exitTimer=setTimeout(()=>{ exitBtn.textContent="Hold to exit"; exitBooth(); },2000); });
 for(const ev of ["pointerup","pointerleave","pointercancel"]) exitBtn.addEventListener(ev, ()=>{ clearTimeout(exitTimer); exitBtn.textContent="Hold to exit"; });
 // Ask before the page is reloaded or closed while the booth is running
-window.addEventListener("beforeunload", e=>{ if(!$("booth").hidden || P.device){ e.preventDefault(); e.returnValue=""; } });
+window.addEventListener("beforeunload", e=>{ if(!$("booth").hidden || PRS.some(p=>p.device)){ e.preventDefault(); e.returnValue=""; } });
 
 function idle(){ $("count").textContent=""; $("shotInfo").textContent=""; $("prompt").textContent = "Press the button!"; showBdChip(); }
 
@@ -1491,7 +1555,7 @@ async function runSession(){
     await fontsReady();
     const strip=buildStrip(prints);
     if($("printOn").value==="1"){
-      $("prompt").textContent = (printing||queue.length) ? "Your strip is in the print queue!" : "Printing your strip!";
+      $("prompt").textContent = (PRS.every(p=>!p.device||p.down||p.busy) && (anyPrinting()||queue.length)) ? "Your strip is in the print queue!" : "Printing your strip!";
       enqueuePrint(strip);
     } else {
       $("prompt").textContent = "Got it!";
@@ -1506,8 +1570,9 @@ async function runSession(){
   }
 }
 
-/* ---------- test print ---------- */
-$("btnTest").onclick = async ()=>{
+/* ---------- test print (one per printer) ---------- */
+for(const pr of PRS) $("btnTest"+pr.i).onclick = async ()=>{
+  if(pr.busy){ prStatus(pr,"Busy printing a strip. Try again when it's done.","warn"); return; }
   await fontsReady();
   const cv=mkCanvas(W,440);
   const ctx=cv.getContext("2d"); ctx.fillStyle="#fff"; ctx.fillRect(0,0,W,440);
@@ -1516,12 +1581,12 @@ $("btnTest").onclick = async ()=>{
   ditherCanvas(cv);
   ctx.fillStyle="#000"; ctx.textAlign="center";
   ctx.font="700 24px "+SANS; ctx.fillText("▲ TOP OF STRIP ▲", W/2, 40);
-  ctx.font="500 16px "+SANS; ctx.fillText("Booth test · "+kindName(P.kind)+" · darkness "+$("dark").value, W/2, 80);
+  ctx.font="500 16px "+SANS; ctx.fillText(pr.label+" · "+kindName(pr.kind)+" · darkness "+darkOf(pr), W/2, 80);
   ctx.fillText("Gradient should run black → white:", W/2, 130);
   ctx.strokeRect(12,260,W-24,40); ctx.fillText("Box edges should be sharp", W/2, 287);
   iconTree(ctx,W/2-70,370,1.3); iconHolly(ctx,W/2,370,1.3,0); iconGift(ctx,W/2+70,372,1.2);
   candyBorder(ctx,W,440,6);
-  enqueuePrint(cv);
+  pr.down=false; runJob(pr, cv, true);
 };
 
 /* ---------- wave to start ---------- */
@@ -1589,37 +1654,41 @@ document.addEventListener("keydown", e=>{
   runSession();
 });
 
-// After a reload, reconnect to the printer chosen before (needs Chrome's remembered-device support)
-async function restorePrinter(){
+// After a reload, reconnect to the printers chosen before (needs Chrome's remembered-device support)
+async function restorePrinters(){
   let saved=null; try{ saved=JSON.parse(localStorage.getItem(K.printer)||"null"); }catch(e){}
   if(!saved) return;
+  if(!Array.isArray(saved)) saved=[saved]; // from before there were two printers
+  const want=PRS.map((pr,i)=>[pr,saved[i]]).filter(([,sv])=>sv);
+  if(!want.length) return;
   if(!navigator.bluetooth || !navigator.bluetooth.getDevices){
-    setStatus("Tap Connect printer to reconnect to "+(saved.name||"the printer")+" (this Chrome can't reconnect by itself)","warn"); return;
+    for(const [pr,sv] of want) prStatus(pr,"Tap Connect to reconnect to "+(sv.name||"the printer")+" (this Chrome can't reconnect by itself)","warn");
+    return;
   }
-  try{
-    const devs=await navigator.bluetooth.getDevices();
-    const d=devs.find(x=>x.id===saved.id) || devs.find(x=>x.name===saved.name);
-    if(!d){ setStatus("Tap Connect printer to reconnect to "+(saved.name||"the printer"),"warn"); return; }
-    P.device=d;
-    d.addEventListener("gattserverdisconnected", ()=>log("Printer disconnected (normal between prints)"));
-    setStatus("Reconnecting to "+(d.name||"printer")+"…","warn");
+  let devs=[]; try{ devs=await navigator.bluetooth.getDevices(); }catch(e){ log("Restore failed: "+e.message); }
+  for(const [pr,sv] of want){
+    const d=devs.find(x=>x.id===sv.id) || devs.find(x=>x.name===sv.name && !PRS.some(p=>p.device===x));
+    if(!d){ prStatus(pr,"Tap Connect to reconnect to "+(sv.name||"the printer"),"warn"); continue; }
+    pr.device=d;
+    d.addEventListener("gattserverdisconnected", ()=>log(pr.label+" disconnected (normal between prints)"));
+    prStatus(pr,"Reconnecting to "+(d.name||"printer")+"…","warn");
     const finish=async()=>{
-      await gattConnect();
-      P.kind = $("proto").value!=="auto" ? $("proto").value : (saved.kind || await detectKind());
-      setStatus("Reconnected to "+(d.name||"printer")+" ("+kindName(P.kind)+" protocol)","ok");
-      $("btnTest").disabled=false; log("Restored printer "+d.name);
+      await gattConnect(pr);
+      pr.kind = $("proto").value!=="auto" ? $("proto").value : (sv.kind || await detectKind(pr));
+      prStatus(pr,"Reconnected to "+(d.name||"printer")+" ("+kindName(pr.kind)+" protocol)","ok");
+      $("btnTest"+pr.i).disabled=false; log("Restored "+pr.label+": "+d.name); pump();
     };
     try{ await finish(); }
     catch(e){
       if(d.watchAdvertisements){
-        log("Waiting for the printer to appear…");
-        d.addEventListener("advertisementreceived", async ()=>{ try{ d.unwatchAdvertisements?.(); }catch(_){} try{ await finish(); }catch(err){ log("Reconnect failed: "+err.message); } }, {once:true});
-        await d.watchAdvertisements();
-      } else throw e;
+        log(pr.label+": waiting for the printer to appear…");
+        d.addEventListener("advertisementreceived", async ()=>{ try{ d.unwatchAdvertisements?.(); }catch(_){} try{ await finish(); }catch(err){ log(pr.label+" reconnect failed: "+err.message); } }, {once:true});
+        try{ await d.watchAdvertisements(); }catch(err){ prStatus(pr,"Tap Connect to reconnect","warn"); }
+      } else prStatus(pr,"Tap Connect to reconnect","warn");
     }
-  }catch(e){ log("Restore failed: "+e.message); setStatus("Tap Connect printer to reconnect","warn"); }
+  }
 }
-restorePrinter();
+restorePrinters();
 
 /* ---------- phone remote (PeerJS over the internet) ---------- */
 const RPRE="eixmas-booth-"; // different from the Halloween booth, so the two can never connect to each other

@@ -31,3 +31,7 @@ A snowy night scene for a TV or projector, headed with the strip's own text ("Me
 ## Lettering
 
 Playfair Display (italic) for headings, Montserrat for everything else, from Google Fonts.
+
+## Two printers
+
+The setup screen has a card for **Printer 1** and **Printer 2**, each with its own Connect, Test print, Disconnect and Darkness. Strips go into one shared queue, and each strip goes to whichever printer is free, so two printers roughly halve the wait. If a printer fails mid-strip, that strip goes back to the front of the queue and the other printer prints it; the failed printer is marked as needing attention until it's reconnected. **Clear print queue** stops both at once. One printer on its own works exactly as before.
